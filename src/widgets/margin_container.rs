@@ -1,0 +1,108 @@
+use crate::{
+    Widget,
+    WidgetInfo,
+    WidgetSizeInfo,
+    Canvas,
+    Size,
+    Position,
+};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Margin containers draw their child widget with a gap around it
+pub struct MarginContainer<W: Widget> {
+    /// Number of rows above child
+    pub top: u16,
+    /// Number of rows below child
+    pub bottom: u16,
+    /// Number of columns to the left of the child
+    pub left: u16,
+    /// Number of columns to the right of the child
+    pub right: u16,
+    /// Child widget
+    pub widget: W,
+}
+
+impl<W: Widget> MarginContainer<W> {
+    pub fn new(
+        top: u16,
+        right: u16,
+        bottom: u16,
+        left: u16,
+        widget: W,
+    ) -> Self {
+        Self {
+            top,
+            bottom,
+            left,
+            right,
+            widget,
+        }
+    }
+}
+
+impl<W: Widget> Widget for MarginContainer<W> {
+    fn draw(&mut self, canvas: &mut Canvas) {
+        if canvas.is_visible() == false {
+            return;
+        }
+
+        let subtract = Size::new(self.left + self.right, self.top + self.bottom);
+
+        let size: Size;
+
+        if canvas.size.rows < subtract.rows || canvas.size.cols < subtract.cols {
+            size = subtract;
+        } else {
+            size = canvas.size - subtract;
+        }
+
+        let mut inner = Canvas::new(
+            Position::new(self.left, self.top),
+            size,
+        );
+
+        self.widget.draw(&mut inner);
+
+        canvas.consume(inner);
+    }
+
+    fn widget_info(&self) -> WidgetInfo {
+        let child_info = self.widget.widget_info();
+
+        let size_info: WidgetSizeInfo;
+
+        let addition = Size::new(
+            self.left + self.right,
+            self.top + self.bottom,
+        );
+
+        if addition == Size::new(0, 0) {
+            size_info = child_info.size_info;
+        }
+
+        else {
+            size_info = match child_info.size_info {
+                WidgetSizeInfo::Dynamic { min, max } => {
+                    let new_min = Some(min.unwrap_or(Size::new(0, 0)) + addition);
+
+                    let new_max = match max {
+                        Some(s) => Some(s + addition),
+                        None => None,
+                    };
+
+                    WidgetSizeInfo::Dynamic {
+                        min: new_min,
+                        max: new_max,
+                    }
+                },
+                WidgetSizeInfo::Fixed(fixed_size) => WidgetSizeInfo::Fixed(
+                    fixed_size + addition,
+                ),
+            };
+        }
+
+        return WidgetInfo {
+            size_info,
+        };
+    }
+}

@@ -1,0 +1,118 @@
+use crate::{
+    Widget,
+    WidgetInfo,
+    Canvas,
+    Size,
+    Position,
+};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Column anchor
+pub enum ColAnchor {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Row anchor
+pub enum RowAnchor {
+    Top,
+    Center,
+    Bottom,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Terminal anchor
+pub struct Anchor {
+    col: ColAnchor,
+    row: RowAnchor,
+}
+
+impl Anchor {
+    /// Create new anchor
+    pub fn new(col: ColAnchor, row: RowAnchor) -> Self {
+        Self {
+            col,
+            row,
+        }
+    }
+
+    fn get_position(&self, canvas_size: Size, widget_size: Size) -> Position {
+        let col = match self.col {
+            ColAnchor::Left => 0,
+            ColAnchor::Center => canvas_size.cols.saturating_sub(widget_size.cols) >> 1,
+            ColAnchor::Right => canvas_size.cols.saturating_sub(widget_size.cols),
+        };
+
+        let row = match self.row {
+            RowAnchor::Top => 0,
+            RowAnchor::Center => canvas_size.rows.saturating_sub(widget_size.rows) >> 1,
+            RowAnchor::Bottom => canvas_size.rows.saturating_sub(widget_size.rows),
+        };
+
+        Position::new(col, row)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// How to size the child widget of the anchor container widget
+pub enum AnchorContainerWidgetSize {
+    /// Consistent size that doesn't change when the terminal is resized
+    Fixed(Size),
+    /// Relative, changes when the terminal is resized
+    Ratio(Size),
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Anchor container, anchor a widget
+/// to a certain edge or center of the parent widget
+pub struct AnchorContainer<W: Widget> {
+    pub anchor: Anchor,
+    pub widget: W,
+    pub widget_size: AnchorContainerWidgetSize,
+}
+
+impl<W: Widget> AnchorContainer<W> {
+    pub fn new(
+        anchor: Anchor,
+        widget: W,
+        widget_size: AnchorContainerWidgetSize,
+    ) -> Self {
+        Self {
+            anchor,
+            widget,
+            widget_size,
+        }
+    }
+}
+
+impl<W: Widget> Widget for AnchorContainer<W> {
+    fn draw(&mut self, canvas: &mut Canvas) {
+        if canvas.is_visible() == false {
+            return;
+        }
+
+        let size = match self.widget_size {
+            AnchorContainerWidgetSize::Fixed(size) => size,
+            AnchorContainerWidgetSize::Ratio(ratio) => canvas.size / ratio,
+        };
+
+        let mut inner = Canvas::new(
+            self.anchor.get_position(canvas.size, size),
+            size,
+        );
+
+        self.widget.draw(&mut inner);
+
+        canvas.consume(inner);
+    }
+
+    fn widget_info(&self) -> WidgetInfo {
+        let child_info = self.widget.widget_info();
+
+        WidgetInfo {
+            size_info: child_info.size_info,
+        }
+    }
+}
