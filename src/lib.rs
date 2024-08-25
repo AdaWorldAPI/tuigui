@@ -4,11 +4,16 @@ pub use backend::*;
 mod widget;
 pub use widget::*;
 
+mod animation;
+pub use animation::*;
+
 mod type_aliases;
 use type_aliases::*;
 
+pub mod preludes;
 pub mod backends;
 pub mod widgets;
+pub mod animations;
 
 use std::io;
 
@@ -16,6 +21,17 @@ use std::io;
 enum Content {
     Char(char),
     String(String),
+    Null,
+}
+
+impl Content {
+    fn print(&self, filler: &Content) {
+        match self {
+            Self::Char(character) => print!("{}", character),
+            Self::String(string) => print!("{}", string),
+            Self::Null => filler.print(&Content::Char('?')),
+        };
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -44,6 +60,8 @@ pub struct ContextConfig {
     pub draw_col_delay: Option<std::time::Duration>,
     /// Clear method to use before every frame draw
     pub clear_method: ClearMethod,
+    /// Clear the content buffer before every frame draw
+    pub clear_buffer: bool,
 }
 
 impl Default for ContextConfig {
@@ -53,6 +71,7 @@ impl Default for ContextConfig {
             draw_row_delay: None,
             draw_col_delay: None,
             clear_method: ClearMethod::None,
+            clear_buffer: true,
         }
     }
 }
@@ -68,6 +87,7 @@ pub struct Context<B: Backend, R: RootWidget> {
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
     content: HashMap<Position, Content>,
+    filler: Content,
 }
 
 impl<B: Backend, R: RootWidget> Context<B, R> {
@@ -80,6 +100,7 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
             last_draw: None,
             last_size: None,
             content: HashMap::new(),
+            filler: Content::Char(' '),
         }
     }
 
@@ -119,6 +140,16 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
         }
     }
 
+    /// Set the filler content to a character
+    pub fn set_filler_char(&mut self, character: char) {
+        self.filler = Content::Char(character);
+    }
+
+    /// Set the filler content to a string
+    pub fn set_filler_string<S: ToString>(&mut self, string: S) {
+        self.filler = Content::String(string.to_string());
+    }
+
     fn should_draw(&self) -> bool {
         let mut should_draw = true;
 
@@ -140,6 +171,10 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
     pub fn draw(&mut self) -> Result<(), io::Error> {
         if self.should_draw() == false {
             return Ok(());
+        }
+
+        if self.config.clear_buffer {
+            self.content.clear();
         }
 
         let size = self.backend.terminal_size()?;
@@ -175,13 +210,7 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
                 self.backend.set_cursor_pos(position)?;
 
-                let content_val = self.content.get(&position);
-                if let Some(s) = content_val {
-                    match s {
-                        Content::Char(character) => print!("{}", character),
-                        Content::String(string) => print!("{}", string),
-                    };
-                }
+                self.content.get(&position).unwrap_or(&Content::Null).print(&self.filler);
 
                 if let Some(s) = self.config.draw_col_delay {
                     self.backend.flush()?;
@@ -213,8 +242,15 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 /// relative to the parent, and then tell a widget to draw to that canvas
 /// via a mutable reference
 pub struct Canvas {
+    /// Position without modifications
+    position_raw: Position,
+    /// Position with modifications
     pub position: Position,
+    /// Size without modifications
+    size_raw: Size,
+    /// Size with modifications
     pub size: Size,
+    /// Action queue
     waiting: Vec<(Position, Content)>,
 }
 
@@ -222,10 +258,49 @@ impl Canvas {
     /// Create a new canvas
     pub fn new(position: Position, size: Size) -> Self {
         return Self {
+            position_raw: position,
             position,
+            size_raw: size,
             size,
             waiting: Vec::new(),
         };
+    }
+
+    /// Animate canvas
+    pub fn animate<A: Animation>(&mut self, animation: &mut A, animation_data: &AnimationData) {
+        self.set_transform(animate(animation, animation_data, self.original_transform()));
+    }
+
+    /// Original position (canvas position without modifications)
+    pub fn original_position(&self) -> Position {
+        return self.position_raw;
+    }
+
+    /// Original size (canvas size without modifications)
+    pub fn original_size(&self) -> Size {
+        return self.size_raw;
+    }
+
+    /// Original transform (canvas transform without modifications)
+    pub fn original_transform(&self) -> Transform {
+        Transform::new(
+            self.position_raw,
+            self.size_raw,
+        )
+    }
+
+    /// Set canvas transform
+    pub fn set_transform(&mut self, transform: Transform) {
+        self.position = transform.pos;
+        self.size = transform.size;
+    }
+
+    /// Get canvas transform
+    pub fn transform(&self) -> Transform {
+        Transform::new(
+            self.position,
+            self.size,
+        )
     }
 
     /// Returns 'true' if the canvas is actually visible,
@@ -262,6 +337,11 @@ impl Canvas {
 
     /// Delete a character at a position on the canvas
     pub fn unset(&mut self, position: Position) {
+        self.set(position, Content::Null);
+    }
+
+    /// Clear a character at a position on the canvas
+    pub fn clear(&mut self, position: Position) {
         self.set_char(position, ' ');
     }
 
@@ -270,18 +350,21 @@ impl Canvas {
     ///
     /// # Examples:
     /// ```rust
-    /// use tuigui::{
-    ///     Widget,
-    ///     WidgetInfo,
-    ///     WidgetSizeInfo,
-    ///     Canvas,
-    ///     Size,
-    ///     Position,
-    /// };
+    /// use tuigui::preludes::widget_creation::*;
     ///
     /// // All this widget does is draw a line of '@'s over its child
     /// struct MyContainerWidget<W: Widget> {
-    ///     child: W,
+    ///     pub child: W,
+    ///     widget_data: WidgetData,
+    /// }
+    ///
+    /// impl<W: Widget> MyContainerWidget<W> {
+    ///     pub fn new(child: W) -> Self {
+    ///         Self {
+    ///             child,
+    ///             widget_data: WidgetData::new(),
+    ///         }
+    ///     }
     /// }
     ///
     /// impl<W: Widget> Widget for MyContainerWidget<W> {
@@ -302,11 +385,31 @@ impl Canvas {
     ///     fn widget_info(&self) -> WidgetInfo {
     ///         return self.child.widget_info(); // I'm being lazy.
     ///     }
+    ///
+    ///     fn widget_data(&mut self) -> &mut WidgetData {
+    ///         return &mut self.widget_data;
+    ///     }
     /// }
     /// ```
     pub fn consume(&mut self, inner_canvas: Self) {
         for i in inner_canvas.waiting {
             self.set(i.0, i.1);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Terminal transform for an area
+pub struct Transform {
+    pub pos: Position,
+    pub size: Size,
+}
+
+impl Transform {
+    pub fn new(pos: Position, size: Size) -> Self {
+        Self {
+            pos,
+            size,
         }
     }
 }
@@ -363,6 +466,17 @@ macro_rules! op_impl_core {
                 Self {
                     col: self.col.$subfunc(rhs.col),
                     row: self.row.$subfunc(rhs.row),
+                }
+            }
+        }
+
+        impl std::ops::$op for Transform {
+            type Output = Self;
+
+            fn $func(self, rhs: Self) -> Self::Output {
+                Self {
+                    pos: self.pos.$func(rhs.pos),
+                    size: self.size.$func(rhs.size),
                 }
             }
         }

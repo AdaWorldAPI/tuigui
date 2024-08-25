@@ -1,10 +1,4 @@
-use crate::{
-    Widget,
-    WidgetInfo,
-    Canvas,
-    Size,
-    Position,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Column anchor
@@ -25,8 +19,8 @@ pub enum RowAnchor {
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Terminal anchor
 pub struct Anchor {
-    col: ColAnchor,
-    row: RowAnchor,
+    pub col: ColAnchor,
+    pub row: RowAnchor,
 }
 
 impl Anchor {
@@ -71,18 +65,20 @@ pub struct AnchorContainer<W: Widget> {
     pub anchor: Anchor,
     pub widget: W,
     pub widget_size: AnchorContainerWidgetSize,
+    widget_data: WidgetData,
 }
 
 impl<W: Widget> AnchorContainer<W> {
     pub fn new(
         anchor: Anchor,
-        widget: W,
         widget_size: AnchorContainerWidgetSize,
+        widget: W,
     ) -> Self {
         Self {
             anchor,
             widget,
             widget_size,
+            widget_data: WidgetData::new(),
         }
     }
 }
@@ -114,5 +110,9 @@ impl<W: Widget> Widget for AnchorContainer<W> {
         WidgetInfo {
             size_info: child_info.size_info,
         }
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

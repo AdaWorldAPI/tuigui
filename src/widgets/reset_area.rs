@@ -1,22 +1,20 @@
-use crate::{
-    Widget,
-    WidgetInfo,
-    WidgetSizeInfo,
-    Canvas,
-    Position,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Simply a widget that clears an area in the terminal
-pub struct ClearArea {}
+pub struct ResetArea {
+    widget_data: WidgetData,
+}
 
-impl ClearArea {
+impl ResetArea {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            widget_data: WidgetData::new(),
+        }
     }
 }
 
-impl Widget for ClearArea {
+impl Widget for ResetArea {
     fn draw(&mut self, canvas: &mut Canvas) {
         for row in 0..canvas.size.rows {
             for col in 0..canvas.size.cols {
@@ -32,5 +30,9 @@ impl Widget for ClearArea {
                 max: None,
             },
         }
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

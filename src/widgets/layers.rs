@@ -1,21 +1,17 @@
-use crate::{
-    RootWidget,
-    Widget,
-    WidgetInfo,
-    WidgetSizeInfo,
-    Canvas,
-};
+use crate::preludes::widget_creation::*;
 
 /// Create layers of widgets so widgets can overlay each other
 /// the last item in the vector will be the front-most item
 pub struct Layers {
     pub roots: Vec<Box<dyn RootWidget>>,
+    widget_data: WidgetData,
 }
 
 impl Layers {
     pub fn new(roots: Vec<Box<dyn RootWidget>>) -> Self {
         Self {
             roots,
+            widget_data: WidgetData::new(),
         }
     }
 }
@@ -45,5 +41,9 @@ impl Widget for Layers {
                 max: None,
             },
         }
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

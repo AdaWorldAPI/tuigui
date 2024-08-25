@@ -1,11 +1,4 @@
-use crate::{
-    Widget,
-    WidgetInfo,
-    WidgetSizeInfo,
-    Canvas,
-    Size,
-    Position,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Orientation
@@ -18,6 +11,7 @@ pub enum Orientation {
 pub struct BoxContainer {
     pub orientation: Orientation,
     pub widgets: Vec<Box<dyn Widget>>,
+    widget_data: WidgetData,
 }
 
 impl BoxContainer {
@@ -25,6 +19,7 @@ impl BoxContainer {
         Self {
             orientation,
             widgets,
+            widget_data: WidgetData::new(),
         }
     }
 }
@@ -103,5 +98,9 @@ impl Widget for BoxContainer {
                 max: None,
             },
         };
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

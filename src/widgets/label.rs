@@ -1,17 +1,11 @@
-use crate::{
-    Widget,
-    WidgetInfo,
-    WidgetSizeInfo,
-    Canvas,
-    Size,
-    Position,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Label widget (literally just text)
 pub struct Label {
     pub label: String,
     pub respect_colors: bool,
+    widget_data: WidgetData,
 }
 
 impl Label {
@@ -25,6 +19,7 @@ impl Label {
         Self {
             label: label.to_string(),
             respect_colors,
+            widget_data: WidgetData::new(),
         }
     }
 
@@ -52,5 +47,9 @@ impl Widget for Label {
                 max: Some(Size::new(u16::MAX, 1)),
             }
         }
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

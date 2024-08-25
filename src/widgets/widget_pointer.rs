@@ -1,11 +1,7 @@
 use std::rc::Rc;
 use std::sync::RwLock;
 
-use crate::{
-    Widget,
-    WidgetInfo,
-    Canvas,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone)]
 /// This widget isn't so special on its own,
@@ -51,6 +47,7 @@ use crate::{
 /// ```
 pub struct WidgetPointer<W: Widget> {
     pub pointer: Rc<RwLock<W>>,
+    widget_data: WidgetData,
 }
 
 impl<W: Widget> WidgetPointer<W> {
@@ -58,6 +55,7 @@ impl<W: Widget> WidgetPointer<W> {
     pub fn new(widget: W) -> Self {
         Self {
             pointer: Rc::new(RwLock::new(widget)),
+            widget_data: WidgetData::new(),
         }
     }
 }
@@ -69,5 +67,9 @@ impl<W: Widget> Widget for WidgetPointer<W> {
 
     fn widget_info(&self) -> WidgetInfo {
         return self.pointer.read().unwrap().widget_info();
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

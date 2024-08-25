@@ -1,11 +1,4 @@
-use crate::{
-    Widget,
-    WidgetInfo,
-    WidgetSizeInfo,
-    Canvas,
-    Size,
-    Position,
-};
+use crate::preludes::widget_creation::*;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Margin containers draw their child widget with a gap around it
@@ -20,6 +13,8 @@ pub struct MarginContainer<W: Widget> {
     pub right: u16,
     /// Child widget
     pub widget: W,
+
+    widget_data: WidgetData,
 }
 
 impl<W: Widget> MarginContainer<W> {
@@ -36,6 +31,7 @@ impl<W: Widget> MarginContainer<W> {
             left,
             right,
             widget,
+            widget_data: WidgetData::new(),
         }
     }
 }
@@ -104,5 +100,9 @@ impl<W: Widget> Widget for MarginContainer<W> {
         return WidgetInfo {
             size_info,
         };
+    }
+
+    fn widget_data(&mut self) -> &mut WidgetData {
+        return &mut self.widget_data;
     }
 }

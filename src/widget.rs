@@ -21,6 +21,53 @@ pub trait Widget {
     /// does your widget require a fixed size? Or is it dynamic with a
     /// minumum and maximum size?
     fn widget_info(&self) -> WidgetInfo;
+
+    /// Returns a mutable reference to the widget's internal special data
+    fn widget_data(&mut self) -> &mut WidgetData;
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Widget data for internal use of the library
+pub struct WidgetData {
+    /// Animation data
+    pub animation_data: AnimationData,
+}
+
+impl WidgetData {
+    pub fn new() -> Self {
+        Self {
+            animation_data: AnimationData::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Animation data for widgets
+pub struct AnimationData {
+    creation_time: std::time::Instant,
+}
+
+impl AnimationData {
+    pub fn new() -> Self {
+        Self {
+            creation_time: std::time::Instant::now(),
+        }
+    }
+
+    /// Reset animation data
+    pub fn reset(&mut self) {
+        *self = Self::new();
+    }
+
+    /// The time the animation data was created
+    pub fn creation_time(&self) -> std::time::Instant {
+        return self.creation_time;
+    }
+
+    /// How long the animation data has existed for
+    pub fn duration(&self) -> std::time::Duration {
+        return std::time::Instant::now() - self.creation_time();
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
