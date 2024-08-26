@@ -426,6 +426,45 @@ impl Transform {
             size,
         }
     }
+
+    pub fn apply_lerp(&self, b: Self, t: f64, f: fn(f64, f64, f64) -> f64) -> Self {
+        return Self::new(
+            Position {
+                col: f(self.pos.col as f64, b.pos.col as f64, t) as u16,
+                row: f(self.pos.row as f64, b.pos.row as f64, t) as u16,
+            },
+            Size {
+                cols: f(self.size.cols as f64, b.size.cols as f64, t) as u16,
+                rows: f(self.size.rows as f64, b.size.rows as f64, t) as u16,
+            },
+        );
+    }
+
+    pub fn apply_quadratic_bezier(&self, control: Self, b: Self, t: f64, f: fn(f64, f64, f64, f64) -> f64) -> Self {
+        return Self::new(
+            Position {
+                col: f(self.pos.col as f64, control.pos.col as f64, b.pos.col as f64, t) as u16,
+                row: f(self.pos.row as f64, control.pos.row as f64, b.pos.row as f64, t) as u16,
+            },
+            Size {
+                cols: f(self.size.cols as f64, control.size.cols as f64, b.size.cols as f64, t) as u16,
+                rows: f(self.size.rows as f64, control.size.rows as f64, b.size.rows as f64, t) as u16,
+            },
+        );
+    }
+
+    pub fn apply_cubic_bezier(&self, a_control: Self, b: Self, b_control: Self, t: f64, f: fn(f64, f64, f64, f64, f64) -> f64) -> Self {
+        return Self::new(
+            Position {
+                col: f(self.pos.col as f64, a_control.pos.col as f64, b.pos.col as f64, b_control.pos.col as f64, t) as u16,
+                row: f(self.pos.row as f64, a_control.pos.row as f64, b.pos.row as f64, b_control.pos.row as f64, t) as u16,
+            },
+            Size {
+                cols: f(self.size.cols as f64, a_control.size.cols as f64, b.size.cols as f64, b_control.size.cols as f64, t) as u16,
+                rows: f(self.size.rows as f64, a_control.size.rows as f64, b.size.rows as f64, b_control.size.rows as f64, t) as u16,
+            },
+        );
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]

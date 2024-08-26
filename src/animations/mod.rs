@@ -1,7 +1,21 @@
+macro_rules! include {
+    ($module: ident) => {
+        mod $module;
+        pub use $module::*;
+    };
+}
+
+include!(quadratic_bezier);
+include!(cubic_bezier);
+
 macro_rules! custom_lerp_preset {
     ($preset: ident, $lerp: ident) => {
         pub fn $preset(end: crate::Transform, last_for_seconds: f64) -> CustomLerp {
-            return CustomLerp::new(functions::$lerp, end, last_for_seconds);
+            return CustomLerp::new(
+                functions::$lerp,
+                end,
+                last_for_seconds,
+            );
         }
     };
 }
@@ -17,6 +31,24 @@ pub mod functions {
     pub fn lerp_smooth(a: f64, b: f64, t: f64) -> f64 {
         return lerp(a, b, t * t * (3.0 - 2.0 * t));
     }
+
+    pub fn quadratic_bezier(a: f64, control: f64, b: f64, t: f64) -> f64 {
+        let l1 = lerp(a, control, t);
+        let l2 = lerp(control, b, t);
+
+        return lerp(l1, l2, t);
+    }
+
+    pub fn cubic_bezier(a: f64, a_control: f64, b: f64, b_control: f64, t: f64) -> f64 {
+        let l1 = lerp(a, a_control, t);
+        let l2 = lerp(a_control, b_control, t);
+        let l3 = lerp(b_control, b, t);
+
+        let q1 = lerp(l1, l2, t);
+        let q2 = lerp(l2, l3, t);
+
+        return lerp(q1, q2, t);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -29,7 +61,11 @@ pub struct CustomLerp {
 }
 
 impl CustomLerp {
-    pub fn new(lerp: fn(f64, f64, f64) -> f64, end: crate::Transform, last_for_seconds: f64) -> Self {
+    pub fn new(
+        lerp: fn(f64, f64, f64) -> f64,
+        end: crate::Transform,
+        last_for_seconds: f64,
+    ) -> Self {
         Self {
             lerp,
             end,
@@ -52,18 +88,7 @@ impl crate::Animation for CustomLerp {
             }
         }
 
-        let new_pos_col = (self.lerp)(self.end.pos.col as f64, original_transform.pos.col as f64, t);
-        let new_pos_row = (self.lerp)(self.end.pos.row as f64, original_transform.pos.row as f64, t);
-
-        let new_size_cols = (self.lerp)(self.end.size.cols as f64, original_transform.size.cols as f64, t);
-        let new_size_rows = (self.lerp)(self.end.size.rows as f64, original_transform.size.rows as f64, t);
-
-        let new_pos = crate::Position::new(new_pos_col as u16, new_pos_row as u16);
-        let new_size = crate::Size::new(new_size_cols as u16, new_size_rows as u16);
-
-        let new_transform = crate::Transform::new(new_pos, new_size);
-
-        return new_transform;
+        return self.end.apply_lerp(original_transform, t, self.lerp);
     }
 
     fn is_done(&self, duration_seconds: f64) -> bool {
