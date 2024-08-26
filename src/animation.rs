@@ -17,10 +17,11 @@ pub fn animate<A: Animation>(
     animation: &mut A,
     animation_data: &AnimationData,
     original_transform: Transform,
+    offset: f64,
 ) -> Transform {
-    let duration = animation_data.duration();
+    let duration = animation_data.duration().as_secs_f64() + offset;
 
-    let animated_transform = animation.animated_transform(original_transform, duration.as_secs_f64());
+    let animated_transform = animation.animated_transform(original_transform, duration);
 
     return animated_transform;
 }

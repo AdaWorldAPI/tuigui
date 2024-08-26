@@ -267,8 +267,22 @@ impl Canvas {
     }
 
     /// Animate canvas
-    pub fn animate<A: Animation>(&mut self, animation: &mut A, animation_data: &AnimationData) {
-        self.set_transform(animate(animation, animation_data, self.original_transform()));
+    pub fn animate<A: Animation>(
+        &mut self,
+        animation: &mut A,
+        animation_data: &AnimationData,
+    ) {
+        self.animate_with_offset(animation, animation_data, 0.0);
+    }
+
+    /// Animate canvas (with extra offset option)
+    pub fn animate_with_offset<A: Animation>(
+        &mut self,
+        animation: &mut A,
+        animation_data: &AnimationData,
+        offset: f64,
+    ) {
+        self.set_transform(animate(animation, animation_data, self.original_transform(), offset));
     }
 
     /// Original position (canvas position without modifications)
