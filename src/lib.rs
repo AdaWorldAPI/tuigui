@@ -179,14 +179,6 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
         let size = self.backend.terminal_size()?;
 
-        if let Some(last_size) = self.last_size {
-            if size != last_size {
-                self.content.clear();
-                self.backend.clear_all()?;
-                self.backend.flush()?;
-            }
-        }
-
         let mut canvas = Canvas::new(Position::new(0, 0), size);
 
         self.root.draw(&mut canvas);
