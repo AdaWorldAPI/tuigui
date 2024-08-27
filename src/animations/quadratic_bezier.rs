@@ -1,8 +1,7 @@
 use super::functions;
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-/// Simple animation type that takes in a custom lerp function
-/// where the 1st param is A, the 2nd param is B, and the 3rd param is T
+/// Quadratic bezier curve animation
 pub struct QuadraticBezier {
     pub control: crate::Transform,
     pub end: crate::Transform,
