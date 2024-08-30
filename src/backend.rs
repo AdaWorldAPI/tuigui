@@ -2,6 +2,22 @@ use std::io;
 
 use crate::{ Size, Position };
 
+/// Clear type for clearing the terminal
+pub enum ClearType {
+    /// All cells
+    All,
+    /// All cells + history
+    Purge,
+    /// All cells at the cursor row
+    CurrentLine,
+    /// All cells from the cursor down
+    FromCursorDown,
+    /// All cells from the cursor up
+    FromCursorUp,
+    /// All cells from the cursor position until the new line
+    UntilNewLine,
+}
+
 /// Trait for backends, implementing this trait on a datatype
 /// means you can use it as a backend for the context!
 /// backends are responsible for everything regarding the terminal.
@@ -23,15 +39,15 @@ pub trait Backend {
     /// Enable/disable raw mode
     fn raw_mode(&mut self, enable: bool) -> Result<(), io::Error>;
 
-    /// Clear entire terminal
-    fn clear_all(&mut self) -> Result<(), io::Error>;
-
-    /// Clear the row in the terminal that the cursor is at
-    fn clear_current_line(&mut self) -> Result<(), io::Error>;
+    /// Clear parts of or the entire terminal
+    fn clear(&mut self, clear_type: ClearType) -> Result<(), io::Error>;
 
     /// Show/hide the cursor
     fn show_cursor(&mut self, enable: bool) -> Result<(), io::Error>;
 
     /// Print to the screen
     fn print<S: AsRef<str>>(&mut self, print: S) -> Result<(), io::Error>;
+
+    /// Get the cursor's position
+    fn cursor_position(&self) -> Result<Position, io::Error>;
 }

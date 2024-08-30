@@ -39,17 +39,6 @@ impl Content {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
-/// Dictates how the terminal should be cleared before drawing a frame
-pub enum ClearMethod {
-    /// Don't clear the terminal, only overwrite existing characters (recommended)
-    None,
-    /// Clear the entire terminal
-    All,
-    /// Only clear the row (current line) the cursor is on
-    Line,
-}
-
-#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Context configuration, this contains config options for different
 /// things regarding the context
 pub struct ContextConfig {
@@ -62,10 +51,13 @@ pub struct ContextConfig {
     pub draw_row_delay: Option<std::time::Duration>,
     /// This is blocking, and it is a delay for drawing each column
     pub draw_col_delay: Option<std::time::Duration>,
-    /// Clear method to use before every frame draw
-    pub clear_method: ClearMethod,
     /// Clear the content buffer before every frame draw
     pub clear_buffer: bool,
+    /// Specify a custom size for the context to use as the screen size
+    pub custom_size: Option<Size>,
+    /// If true, don't print at absolute values like (0, 0).
+    /// Instead, print relative to where the cursor started
+    pub relative_printing: bool,
 }
 
 impl Default for ContextConfig {
@@ -74,8 +66,31 @@ impl Default for ContextConfig {
             frame_delay: None,
             draw_row_delay: None,
             draw_col_delay: None,
-            clear_method: ClearMethod::None,
             clear_buffer: true,
+            custom_size: None,
+            relative_printing: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// These are things that should be set and then never touched again.
+/// These things relate to setting up and restoring the terminal environment.
+pub struct ContextSetupConfig {
+    /// Enable raw mode
+    pub raw_mode: bool,
+    /// Use alternate screen
+    pub alt_screen: bool,
+    /// Hide the cursor
+    pub hide_cursor: bool,
+}
+
+impl Default for ContextSetupConfig {
+    fn default() -> Self {
+        Self {
+            raw_mode: true,
+            alt_screen: true,
+            hide_cursor: true,
         }
     }
 }
@@ -88,6 +103,7 @@ pub struct Context<B: Backend, R: RootWidget> {
     pub config: ContextConfig,
     pub backend: B,
     pub root: R,
+    setup_config: ContextSetupConfig,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
     content: HashMap<Position, Content>,
@@ -96,11 +112,12 @@ pub struct Context<B: Backend, R: RootWidget> {
 
 impl<B: Backend, R: RootWidget> Context<B, R> {
     /// Create a new context
-    pub fn new(config: ContextConfig, backend: B, root: R) -> Self {
+    pub fn new(config: ContextConfig, setup_config: ContextSetupConfig, backend: B, root: R) -> Self {
         Self {
             config,
             backend,
             root,
+            setup_config,
             last_draw: None,
             last_size: None,
             content: HashMap::new(),
@@ -110,18 +127,34 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
     /// Set up the context (call before logic loop)
     pub fn setup(&mut self) -> Result<(), io::Error> {
-        self.set_state(true)
+        self.set_state(true)?;
+
+        Ok(())
     }
 
     /// Set up the context (call after logic loop)
     pub fn cleanup(&mut self) -> Result<(), io::Error> {
-        self.set_state(false)
+        self.set_state(false)?;
+
+        if self.setup_config.alt_screen == false {
+            self.backend.clear(ClearType::FromCursorDown)?;
+        }
+
+        Ok(())
     }
 
     fn set_state(&mut self, enable: bool) -> Result<(), io::Error> {
-        self.backend.alt_screen(enable)?;
-        self.backend.raw_mode(enable)?;
-        self.backend.show_cursor(!enable)?;
+        if self.setup_config.alt_screen {
+            self.backend.alt_screen(enable)?;
+        }
+
+        if self.setup_config.raw_mode {
+            self.backend.raw_mode(enable)?;
+        }
+
+        if self.setup_config.hide_cursor {
+            self.backend.show_cursor(!enable)?;
+        }
 
         Ok(())
     }
@@ -181,7 +214,15 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
             self.content.clear();
         }
 
-        let size = self.backend.terminal_size()?;
+        let offset = match self.config.relative_printing {
+            true => self.backend.cursor_position()?,
+            false => Position::new(0, 0),
+        };
+
+        let size = match self.config.custom_size {
+            Some(s) => s,
+            None => self.backend.terminal_size()?,
+        } - Size::new(offset.col, offset.row);
 
         let mut canvas = Canvas::new(Position::new(0, 0), size);
 
@@ -195,20 +236,11 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
             self.set(data.0, data.1);
         }
 
-        if self.config.clear_method == ClearMethod::All {
-            self.backend.clear_all()?;
-        }
-
         for row in 0..size.rows {
-            if self.config.clear_method == ClearMethod::Line {
-                self.backend.set_cursor_pos(Position::new(0, row))?;
-                self.backend.clear_current_line()?;
-            }
-
             for col in 0..size.cols {
                 let position = Position::new(col, row);
 
-                self.backend.set_cursor_pos(position)?;
+                self.backend.set_cursor_pos(position + offset)?;
 
                 self.backend.print(self.content.get(&position).unwrap_or(&Content::Null).print(&self.filler))?;
 
@@ -223,6 +255,8 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
                 std::thread::sleep(s);
             }
         }
+
+        self.backend.set_cursor_pos(offset)?;
 
         self.backend.flush()?;
 

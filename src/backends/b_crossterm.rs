@@ -1,7 +1,7 @@
 use std::io::{ self, Write };
 use crossterm::{ QueueableCommand, terminal, cursor };
 
-use crate::Backend;
+use crate::{ Backend, ClearType };
 use crate::{ Size, Position };
 
 /// CrossTerm Backend
@@ -52,14 +52,21 @@ impl Backend for CrosstermBackend {
         Ok(())
     }
 
-    fn clear_all(&mut self) -> Result<(), io::Error> {
-        self.stdout.queue(terminal::Clear(terminal::ClearType::All))?;
+    fn clear(&mut self, clear_type: ClearType) -> Result<(), io::Error> {
+        macro_rules! queue_clear {
+            ($clear_type: ident) => {
+                self.stdout.queue(terminal::Clear(terminal::ClearType::$clear_type))
+            };
+        }
 
-        Ok(())
-    }
-
-    fn clear_current_line(&mut self) -> Result<(), io::Error> {
-        self.stdout.queue(terminal::Clear(terminal::ClearType::CurrentLine))?;
+        match clear_type {
+            ClearType::All => queue_clear!(All),
+            ClearType::Purge => queue_clear!(Purge),
+            ClearType::CurrentLine => queue_clear!(CurrentLine),
+            ClearType::FromCursorDown => queue_clear!(FromCursorDown),
+            ClearType::FromCursorUp => queue_clear!(FromCursorUp),
+            ClearType::UntilNewLine => queue_clear!(UntilNewLine),
+        }?;
 
         Ok(())
     }
@@ -77,5 +84,11 @@ impl Backend for CrosstermBackend {
         print!("{}", content.as_ref());
 
         Ok(())
+    }
+
+    fn cursor_position(&self) -> Result<Position, io::Error> {
+        let raw = cursor::position()?;
+
+        Ok(Position::new(raw.0, raw.1))
     }
 }
