@@ -10,6 +10,7 @@ include!(box_container);
 include!(margin_container);
 include!(anchor_container);
 include!(animation_container);
+include!(shader_container);
 include!(float_container);
 include!(layers);
 include!(label);

@@ -17,7 +17,7 @@ use crate::preludes::widget_creation::*;
 ///     // Let's say I wanna change this label's text
 ///     // after passing it to another widget which doesn't
 ///     // let me directly access this label widget.
-///     let my_label = widgets::Label::new("foobar", false);
+///     let my_label = widgets::Label::new("foobar");
 ///
 ///     // Well in a BoxContainer or other widgets that use dynamic
 ///     // dispatch or have private fields, you cannot directly

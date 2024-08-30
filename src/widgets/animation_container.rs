@@ -7,6 +7,7 @@ pub enum AnimationContainerSequence<A: crate::Animation> {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Play widget animations
 pub struct AnimationContainer<W: Widget, A: crate::Animation> {
     pub widget: W,
     pub sequence: AnimationContainerSequence<A>,

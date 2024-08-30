@@ -20,3 +20,11 @@ pub mod animation_creation {
         Position,
     };
 }
+
+pub mod shader_creation {
+    pub use crate::{
+        Canvas,
+        Position,
+        Content,
+    };
+}

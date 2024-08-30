@@ -31,4 +31,7 @@ pub trait Backend {
 
     /// Show/hide the cursor
     fn show_cursor(&mut self, enable: bool) -> Result<(), io::Error>;
+
+    /// Print to the screen
+    fn print<S: AsRef<str>>(&mut self, print: S) -> Result<(), io::Error>;
 }

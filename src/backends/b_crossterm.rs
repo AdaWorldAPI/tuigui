@@ -72,4 +72,10 @@ impl Backend for CrosstermBackend {
 
         Ok(())
     }
+
+    fn print<S: AsRef<str>>(&mut self, content: S) -> Result<(), io::Error> {
+        print!("{}", content.as_ref());
+
+        Ok(())
+    }
 }

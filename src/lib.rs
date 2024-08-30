@@ -1,11 +1,14 @@
-mod backend;
-pub use backend::*;
+macro_rules! include {
+    ($module: ident) => {
+        mod $module;
+        pub use $module::*;
+    };
+}
 
-mod widget;
-pub use widget::*;
-
-mod animation;
-pub use animation::*;
+include!(backend);
+include!(widget);
+include!(animation);
+include!(shader);
 
 mod type_aliases;
 use type_aliases::*;
@@ -18,19 +21,20 @@ pub mod animations;
 use std::io;
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
-enum Content {
+/// Simple enum that dictates what is at a specific location
+pub enum Content {
     Char(char),
     String(String),
     Null,
 }
 
 impl Content {
-    fn print(&self, filler: &Content) {
+    fn print(&self, filler: &Content) -> String {
         match self {
-            Self::Char(character) => print!("{}", character),
-            Self::String(string) => print!("{}", string),
+            Self::Char(character) => format!("{}", character),
+            Self::String(string) => format!("{}", string),
             Self::Null => filler.print(&Content::Char('?')),
-        };
+        }
     }
 }
 
@@ -183,8 +187,12 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
         self.root.draw(&mut canvas);
 
-        for i in canvas.waiting {
-            self.set(i.0, i.1);
+        for (i, data) in canvas.waiting.into_iter().enumerate() {
+            if i < canvas.start_index {
+                continue;
+            }
+
+            self.set(data.0, data.1);
         }
 
         if self.config.clear_method == ClearMethod::All {
@@ -202,7 +210,7 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
                 self.backend.set_cursor_pos(position)?;
 
-                self.content.get(&position).unwrap_or(&Content::Null).print(&self.filler);
+                self.backend.print(self.content.get(&position).unwrap_or(&Content::Null).print(&self.filler))?;
 
                 if let Some(s) = self.config.draw_col_delay {
                     self.backend.flush()?;
@@ -243,7 +251,9 @@ pub struct Canvas {
     /// Size with modifications
     pub size: Size,
     /// Action queue
-    waiting: Vec<(Position, Content)>,
+    pub waiting: Vec<(Position, Content)>,
+    /// Index to start reading actions from when drawing a frame
+    pub start_index: usize,
 }
 
 impl Canvas {
@@ -255,6 +265,7 @@ impl Canvas {
             size_raw: size,
             size,
             waiting: Vec::new(),
+            start_index: 0,
         };
     }
 
@@ -320,7 +331,8 @@ impl Canvas {
         return true;
     }
 
-    fn set(&mut self, position: Position, content: Content) {
+    /// Set content at a certain position
+    pub fn set(&mut self, position: Position, content: Content) {
         if position.row < self.size.rows && position.col < self.size.cols {
             let data = (self.position + position, content);
 
