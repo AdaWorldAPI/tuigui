@@ -17,6 +17,7 @@ pub mod preludes;
 pub mod backends;
 pub mod widgets;
 pub mod animations;
+pub mod shaders;
 
 use std::io;
 
@@ -222,9 +223,9 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
         let size = match self.config.custom_size {
             Some(s) => s,
             None => self.backend.terminal_size()?,
-        } - Size::new(offset.col, offset.row);
+        } - Size::new(offset.col as u16, offset.row as u16);
 
-        let mut canvas = Canvas::new(Position::new(0, 0), size);
+        let mut canvas = Canvas::new(Transform::new(Position::new(0, 0), size));
 
         self.root.draw(&mut canvas);
 
@@ -238,7 +239,7 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
         for row in 0..size.rows {
             for col in 0..size.cols {
-                let position = Position::new(col, row);
+                let position = Position::new(col as i16, row as i16);
 
                 self.backend.set_cursor_pos(position + offset)?;
 
@@ -276,14 +277,10 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 /// relative to the parent, and then tell a widget to draw to that canvas
 /// via a mutable reference
 pub struct Canvas {
-    /// Position without modifications
-    position_raw: Position,
-    /// Position with modifications
-    pub position: Position,
-    /// Size without modifications
-    size_raw: Size,
-    /// Size with modifications
-    pub size: Size,
+    /// Transform without modifications
+    transform_original: Transform,
+    /// Transform with modifications
+    pub transform: Transform,
     /// Action queue
     pub waiting: Vec<(Position, Content)>,
     /// Index to start reading actions from when drawing a frame
@@ -292,12 +289,10 @@ pub struct Canvas {
 
 impl Canvas {
     /// Create a new canvas
-    pub fn new(position: Position, size: Size) -> Self {
+    pub fn new(transform: Transform) -> Self {
         return Self {
-            position_raw: position,
-            position,
-            size_raw: size,
-            size,
+            transform_original: transform,
+            transform,
             waiting: Vec::new(),
             start_index: 0,
         };
@@ -308,8 +303,9 @@ impl Canvas {
         &mut self,
         animation: &mut A,
         animation_data: &AnimationData,
+        custom_original: Option<Transform>,
     ) {
-        self.animate_with_offset(animation, animation_data, 0.0);
+        self.animate_with_offset(animation, animation_data, custom_original, 0.0);
     }
 
     /// Animate canvas (with extra offset option)
@@ -317,48 +313,24 @@ impl Canvas {
         &mut self,
         animation: &mut A,
         animation_data: &AnimationData,
+        custom_original: Option<Transform>,
         offset: f64,
     ) {
-        self.set_transform(animate(animation, animation_data, self.original_transform(), offset));
-    }
+        let original = custom_original.unwrap_or(self.original_transform());
 
-    /// Original position (canvas position without modifications)
-    pub fn original_position(&self) -> Position {
-        return self.position_raw;
-    }
-
-    /// Original size (canvas size without modifications)
-    pub fn original_size(&self) -> Size {
-        return self.size_raw;
+        self.transform = animate(animation, animation_data, original, offset);
     }
 
     /// Original transform (canvas transform without modifications)
     pub fn original_transform(&self) -> Transform {
-        Transform::new(
-            self.position_raw,
-            self.size_raw,
-        )
-    }
-
-    /// Set canvas transform
-    pub fn set_transform(&mut self, transform: Transform) {
-        self.position = transform.pos;
-        self.size = transform.size;
-    }
-
-    /// Get canvas transform
-    pub fn transform(&self) -> Transform {
-        Transform::new(
-            self.position,
-            self.size,
-        )
+        return self.transform_original;
     }
 
     /// Returns 'true' if the canvas is actually visible,
     /// the canvas is not visible when either the rows or columns
     /// in the canvas size are 0
     pub fn is_visible(&self) -> bool {
-        if self.size.cols == 0 || self.size.rows == 0 {
+        if self.transform.size.cols == 0 || self.transform.size.rows == 0 {
             return false;
         }
 
@@ -367,8 +339,12 @@ impl Canvas {
 
     /// Set content at a certain position
     pub fn set(&mut self, position: Position, content: Content) {
-        if position.row < self.size.rows && position.col < self.size.cols {
-            let data = (self.position + position, content);
+        if position.row < 0 || position.col < 0 {
+            return;
+        }
+
+        if position.row < self.transform.size.rows as i16 && position.col < self.transform.size.cols as i16 {
+            let data = (self.transform.position + position, content);
 
             self.waiting.push(data);
         }
@@ -421,10 +397,10 @@ impl Canvas {
     ///
     /// impl<W: Widget> Widget for MyContainerWidget<W> {
     ///     fn draw(&mut self, canvas: &mut Canvas) {
-    ///         let mut inner = Canvas::new(
-    ///             canvas.position + Position::new(0, 1), // Down 1 row.
-    ///             canvas.size - Size::new(0, 1), // Smaller by 1 row.
-    ///         );
+    ///         let mut inner = Canvas::new(Transform::new(
+    ///             canvas.transform.position + Position::new(0, 1), // Down 1 row.
+    ///             canvas.transform.size - Size::new(0, 1), // Smaller by 1 row.
+    ///         ));
     ///
     ///         self.child.draw(&mut inner);
     ///
@@ -453,14 +429,14 @@ impl Canvas {
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Terminal transform for an area
 pub struct Transform {
-    pub pos: Position,
+    pub position: Position,
     pub size: Size,
 }
 
 impl Transform {
-    pub fn new(pos: Position, size: Size) -> Self {
+    pub fn new(position: Position, size: Size) -> Self {
         Self {
-            pos,
+            position,
             size,
         }
     }
@@ -468,8 +444,8 @@ impl Transform {
     pub fn apply_lerp(&self, b: Self, t: f64, f: fn(f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {
-                col: f(self.pos.col as f64, b.pos.col as f64, t) as u16,
-                row: f(self.pos.row as f64, b.pos.row as f64, t) as u16,
+                col: f(self.position.col as f64, b.position.col as f64, t) as i16,
+                row: f(self.position.row as f64, b.position.row as f64, t) as i16,
             },
             Size {
                 cols: f(self.size.cols as f64, b.size.cols as f64, t) as u16,
@@ -481,8 +457,8 @@ impl Transform {
     pub fn apply_quadratic_bezier(&self, control: Self, b: Self, t: f64, f: fn(f64, f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {
-                col: f(self.pos.col as f64, control.pos.col as f64, b.pos.col as f64, t) as u16,
-                row: f(self.pos.row as f64, control.pos.row as f64, b.pos.row as f64, t) as u16,
+                col: f(self.position.col as f64, control.position.col as f64, b.position.col as f64, t) as i16,
+                row: f(self.position.row as f64, control.position.row as f64, b.position.row as f64, t) as i16,
             },
             Size {
                 cols: f(self.size.cols as f64, control.size.cols as f64, b.size.cols as f64, t) as u16,
@@ -494,8 +470,8 @@ impl Transform {
     pub fn apply_cubic_bezier(&self, a_control: Self, b: Self, b_control: Self, t: f64, f: fn(f64, f64, f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {
-                col: f(self.pos.col as f64, a_control.pos.col as f64, b.pos.col as f64, b_control.pos.col as f64, t) as u16,
-                row: f(self.pos.row as f64, a_control.pos.row as f64, b.pos.row as f64, b_control.pos.row as f64, t) as u16,
+                col: f(self.position.col as f64, a_control.position.col as f64, b.position.col as f64, b_control.position.col as f64, t) as i16,
+                row: f(self.position.row as f64, a_control.position.row as f64, b.position.row as f64, b_control.position.row as f64, t) as i16,
             },
             Size {
                 cols: f(self.size.cols as f64, a_control.size.cols as f64, b.size.cols as f64, b_control.size.cols as f64, t) as u16,
@@ -524,12 +500,12 @@ impl Size {
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Position in the terminal where (col: 0, row: 0) is the top left
 pub struct Position {
-    pub col: u16,
-    pub row: u16,
+    pub col: i16,
+    pub row: i16,
 }
 
 impl Position {
-    pub fn new(col: u16, row: u16) -> Self {
+    pub fn new(col: i16, row: i16) -> Self {
         Self {
             col,
             row,
@@ -566,7 +542,7 @@ macro_rules! op_impl_core {
 
             fn $func(self, rhs: Self) -> Self::Output {
                 Self {
-                    pos: self.pos.$func(rhs.pos),
+                    position: self.position.$func(rhs.position),
                     size: self.size.$func(rhs.size),
                 }
             }

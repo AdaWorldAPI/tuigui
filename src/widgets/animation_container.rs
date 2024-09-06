@@ -3,7 +3,7 @@ use crate::preludes::widget_creation::*;
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum AnimationContainerSequence<A: crate::Animation> {
     Single(A),
-    ManyStatic(Vec<A>),
+    Many(Vec<A>),
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -104,20 +104,18 @@ impl<W: Widget, A: crate::Animation> Widget for AnimationContainer<W, A> {
 
             let (animation, is_single) = match self.sequence {
                 AnimationContainerSequence::Single(ref mut single) => (Some(single), true),
-                AnimationContainerSequence::ManyStatic(ref mut many) => (many.get_mut(self.index), false),
+                AnimationContainerSequence::Many(ref mut many) => (many.get_mut(self.index), false),
             };
 
             if let Some(animation) = animation {
-                let start_transform = self.new_start_transform.unwrap_or(canvas.original_transform());
-
-                canvas.set_transform(crate::animate(
+                canvas.animate_with_offset(
                     animation,
                     &child_data.animation_data,
-                    start_transform,
-                    offset,
-                ));
+                    self.new_start_transform,
+                    offset
+                );
 
-                self.prev_transform = Some(canvas.transform());
+                self.prev_transform = Some(canvas.transform);
 
                 if animation.is_done(
                     child_data.animation_data.duration()
@@ -127,7 +125,7 @@ impl<W: Widget, A: crate::Animation> Widget for AnimationContainer<W, A> {
                         self.is_done = true;
                     } else {
                         self.index += 1;
-                        self.new_start_transform = Some(canvas.transform());
+                        self.new_start_transform = Some(canvas.transform);
                         self.soft_reset();
                     }
                 }
@@ -135,12 +133,12 @@ impl<W: Widget, A: crate::Animation> Widget for AnimationContainer<W, A> {
 
             else {
                 self.is_done = true;
-                canvas.set_transform(static_rest);
+                canvas.transform = static_rest;
             }
         }
 
         else {
-            canvas.set_transform(static_rest);
+            canvas.transform = static_rest;
         }
 
         self.widget.draw(canvas);

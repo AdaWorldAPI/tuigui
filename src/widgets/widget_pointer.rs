@@ -35,7 +35,7 @@ use crate::preludes::widget_creation::*;
 ///     let box_container = widgets::BoxContainer::new(
 ///         widgets::Orientation::Vertical,
 ///         vec![
-///             Box::new(my_label_ptr.clone()),
+///             my_label_ptr.clone(),
 ///         ],
 ///     );
 ///

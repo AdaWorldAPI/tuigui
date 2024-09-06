@@ -45,7 +45,7 @@ impl Anchor {
             RowAnchor::Bottom => canvas_size.rows.saturating_sub(widget_size.rows),
         };
 
-        Position::new(col, row)
+        Position::new(col as i16, row as i16)
     }
 }
 
@@ -91,13 +91,13 @@ impl<W: Widget> Widget for AnchorContainer<W> {
 
         let size = match self.widget_size {
             AnchorContainerWidgetSize::Fixed(size) => size,
-            AnchorContainerWidgetSize::Ratio(ratio) => canvas.size / ratio,
+            AnchorContainerWidgetSize::Ratio(ratio) => canvas.transform.size / ratio,
         };
 
-        let mut inner = Canvas::new(
-            self.anchor.get_position(canvas.size, size),
+        let mut inner = Canvas::new(Transform::new(
+            self.anchor.get_position(canvas.transform.size, size),
             size,
-        );
+        ));
 
         self.widget.draw(&mut inner);
 

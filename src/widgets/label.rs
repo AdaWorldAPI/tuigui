@@ -30,7 +30,7 @@ impl Label {
 impl Widget for Label {
     fn draw(&mut self, canvas: &mut Canvas) {
         for (i, c) in self.label.chars().enumerate() {
-            canvas.set_char(Position::new(i as u16, 0), c);
+            canvas.set_char(Position::new(i as i16, 0), c);
         }
     }
 

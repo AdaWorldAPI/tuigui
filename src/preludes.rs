@@ -23,6 +23,8 @@ pub mod animation_creation {
 
 pub mod shader_creation {
     pub use crate::{
+        Shader,
+        ShaderConfig,
         Canvas,
         Position,
         Content,

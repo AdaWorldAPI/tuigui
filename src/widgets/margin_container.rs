@@ -46,16 +46,16 @@ impl<W: Widget> Widget for MarginContainer<W> {
 
         let size: Size;
 
-        if canvas.size.rows < subtract.rows || canvas.size.cols < subtract.cols {
+        if canvas.transform.size.rows < subtract.rows || canvas.transform.size.cols < subtract.cols {
             size = subtract;
         } else {
-            size = canvas.size - subtract;
+            size = canvas.transform.size - subtract;
         }
 
-        let mut inner = Canvas::new(
-            Position::new(self.left, self.top),
+        let mut inner = Canvas::new(Transform::new(
+            Position::new(self.left as i16, self.top as i16),
             size,
-        );
+        ));
 
         self.widget.draw(&mut inner);
 

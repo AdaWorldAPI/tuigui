@@ -5,6 +5,7 @@ macro_rules! include {
     };
 }
 
+include!(animation_dyn);
 include!(quadratic_bezier);
 include!(cubic_bezier);
 

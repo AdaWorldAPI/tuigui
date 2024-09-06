@@ -25,12 +25,16 @@ impl<W: Widget> Widget for RootWidget<W> {
     fn draw(&mut self, canvas: &mut Canvas) {
         let child_info = self.widget.widget_info();
 
-        let mut inner = Canvas::new(canvas.position, canvas.size);
-        inner.size = child_info.size_info.correct_size(inner.size);
+        let mut inner = Canvas::new(canvas.transform);
+        inner.transform.size = child_info.size_info.correct_size(inner.transform.size);
 
-        self.widget.draw(&mut inner);
+        if inner.transform == canvas.transform {
+            self.widget.draw(canvas);
+        } else {
+            self.widget.draw(&mut inner);
 
-        canvas.consume(inner);
+            canvas.consume(inner);
+        }
     }
 
     fn widget_info(&self) -> WidgetInfo {

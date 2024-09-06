@@ -20,12 +20,9 @@ impl<W: Widget> FloatContainer<W> {
 
 impl<W: Widget> Widget for FloatContainer<W> {
     fn draw(&mut self, canvas: &mut Canvas) {
-        let mut inner = Canvas::new(
-            self.widget_transform.pos,
-            self.widget_transform.size,
-        );
+        let mut inner = Canvas::new(self.widget_transform);
 
-        inner.size = self.widget.widget_info().size_info.correct_size(inner.size);
+        inner.transform.size = self.widget.widget_info().size_info.correct_size(inner.transform.size);
 
         self.widget.draw(&mut inner);
 

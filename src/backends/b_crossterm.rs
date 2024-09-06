@@ -29,7 +29,7 @@ impl Backend for CrosstermBackend {
     }
 
     fn set_cursor_pos(&mut self, position: Position) -> Result<(), io::Error> {
-        self.stdout.queue(cursor::MoveTo(position.col, position.row))?;
+        self.stdout.queue(cursor::MoveTo(position.col as u16, position.row as u16))?;
 
         Ok(())
     }
@@ -89,6 +89,6 @@ impl Backend for CrosstermBackend {
     fn cursor_position(&self) -> Result<Position, io::Error> {
         let raw = cursor::position()?;
 
-        Ok(Position::new(raw.0, raw.1))
+        Ok(Position::new(raw.0 as i16, raw.1 as i16))
     }
 }

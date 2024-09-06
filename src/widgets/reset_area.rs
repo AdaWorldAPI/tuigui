@@ -16,9 +16,9 @@ impl ResetArea {
 
 impl Widget for ResetArea {
     fn draw(&mut self, canvas: &mut Canvas) {
-        for row in 0..canvas.size.rows {
-            for col in 0..canvas.size.cols {
-                canvas.unset(Position::new(col, row));
+        for row in 0..canvas.transform.size.rows {
+            for col in 0..canvas.transform.size.cols {
+                canvas.unset(Position::new(col as i16, row as i16));
             }
         }
     }

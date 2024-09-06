@@ -15,5 +15,6 @@ include!(float_container);
 include!(layers);
 include!(label);
 include!(widget_pointer);
+include!(widget_dyn);
 include!(clear_area);
 include!(reset_area);

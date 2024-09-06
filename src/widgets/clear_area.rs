@@ -16,9 +16,9 @@ impl ClearArea {
 
 impl Widget for ClearArea {
     fn draw(&mut self, canvas: &mut Canvas) {
-        for row in 0..canvas.size.rows {
-            for col in 0..canvas.size.cols {
-                canvas.clear(Position::new(col, row));
+        for row in 0..canvas.transform.size.rows {
+            for col in 0..canvas.transform.size.cols {
+                canvas.clear(Position::new(col as i16, row as i16));
             }
         }
     }

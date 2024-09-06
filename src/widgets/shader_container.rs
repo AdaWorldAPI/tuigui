@@ -4,7 +4,7 @@ use crate::{ Shader, Content };
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum Shaders<S: Shader> {
     Single(S),
-    ManyStatic(Vec<S>),
+    Many(Vec<S>),
 }
 
 impl<S: Shader> Shaders<S> {
@@ -18,7 +18,7 @@ impl<S: Shader> Shaders<S> {
                 Self::Single(ref mut single) => {
                     apply(single, canvas, position, &content);
                 },
-                Self::ManyStatic(many) => {
+                Self::Many(many) => {
                     for shader in many {
                         shader.apply(canvas, position, &content);
                     }
@@ -38,7 +38,7 @@ fn apply<S: Shader>(shader: &mut S, canvas: &mut Canvas, position: Position, con
     if shader_config.real_position {
         pos = position;
     } else {
-        pos = position - canvas.position;
+        pos = position - canvas.transform.position;
     }
 
     let result = shader.apply(canvas, pos, &content);
