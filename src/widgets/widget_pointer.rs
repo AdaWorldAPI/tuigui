@@ -11,13 +11,13 @@ use crate::preludes::widget_creation::*;
 ///
 /// # Examples:
 /// ```rust
-/// use tuigui::widgets;
+/// use tuigui::{ widgets, Style };
 ///
 /// fn main() {
 ///     // Let's say I wanna change this label's text
 ///     // after passing it to another widget which doesn't
 ///     // let me directly access this label widget.
-///     let my_label = widgets::Label::new("foobar");
+///     let my_label = widgets::Label::new("foobar", Style::new());
 ///
 ///     // Well in a BoxContainer or other widgets that use dynamic
 ///     // dispatch or have private fields, you cannot directly

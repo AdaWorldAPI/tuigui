@@ -16,7 +16,7 @@ impl ShaderDyn {
 }
 
 impl Shader for ShaderDyn {
-    fn apply(&mut self, canvas: &Canvas, position: Position, content: &Content) -> Content {
+    fn apply(&mut self, canvas: &Canvas, position: Position, content: &Option<Content>) -> Option<Content> {
         return self.shader.apply(canvas, position, content);
     }
 

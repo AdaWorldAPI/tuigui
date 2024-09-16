@@ -1,24 +1,27 @@
 use crate::preludes::widget_creation::*;
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
-/// Simply a widget that clears an area in the terminal
-pub struct ClearArea {
+#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Fill the entire canvas with specific content
+/// (think of the bucket tool from something like GIMP or Photoshop)
+pub struct FillArea {
+    pub content: Option<Content>,
     widget_data: WidgetData,
 }
 
-impl ClearArea {
-    pub fn new() -> Self {
+impl FillArea {
+    pub fn new(content: Option<Content>) -> Self {
         Self {
+            content,
             widget_data: WidgetData::new(),
         }
     }
 }
 
-impl Widget for ClearArea {
+impl Widget for FillArea {
     fn draw(&mut self, canvas: &mut Canvas) {
         for row in 0..canvas.transform.size.rows {
             for col in 0..canvas.transform.size.cols {
-                canvas.clear(Position::new(col as i16, row as i16));
+                canvas.set(Position::new(col as i16, row as i16), self.content.clone());
             }
         }
     }

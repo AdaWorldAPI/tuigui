@@ -30,7 +30,7 @@ impl<S: Shader> Shaders<S> {
     }
 }
 
-fn apply<S: Shader>(shader: &mut S, canvas: &mut Canvas, position: Position, content: &Content) {
+fn apply<S: Shader>(shader: &mut S, canvas: &mut Canvas, position: Position, content: &Option<Content>) {
     let shader_config = shader.config();
 
     let pos: Position;
@@ -41,7 +41,7 @@ fn apply<S: Shader>(shader: &mut S, canvas: &mut Canvas, position: Position, con
         pos = position - canvas.transform.position;
     }
 
-    let result = shader.apply(canvas, pos, &content);
+    let result = shader.apply(canvas, pos, content);
 
     canvas.waiting.push((position, result));
 }

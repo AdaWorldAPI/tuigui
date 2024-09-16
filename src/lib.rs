@@ -9,12 +9,15 @@ include!(backend);
 include!(widget);
 include!(animation);
 include!(shader);
+include!(content_processor);
+include!(style);
 
 mod type_aliases;
 use type_aliases::*;
 
 pub mod preludes;
 pub mod backends;
+pub mod content_processors;
 pub mod widgets;
 pub mod animations;
 pub mod shaders;
@@ -24,19 +27,10 @@ use std::io;
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Simple enum that dictates what is at a specific location
 pub enum Content {
-    Char(char),
-    String(String),
-    Null,
-}
-
-impl Content {
-    fn print(&self, filler: &Content) -> String {
-        match self {
-            Self::Char(character) => format!("{}", character),
-            Self::String(string) => format!("{}", string),
-            Self::Null => filler.print(&Content::Char('?')),
-        }
-    }
+    /// Styled character
+    Styled(char, Style),
+    /// Nothing (clear terminal area)
+    Clear,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -100,29 +94,31 @@ impl Default for ContextSetupConfig {
 /// The context, this handles everything.
 /// It handles drawing the frames, it stores the root
 /// widget, it calls backend commands, etc...
-pub struct Context<B: Backend, R: RootWidget> {
+pub struct Context<B: Backend, C: ContentProcessor, R: RootWidget> {
     pub config: ContextConfig,
     pub backend: B,
+    pub content_processor: C,
     pub root: R,
+    pub filler: Content,
     setup_config: ContextSetupConfig,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
     content: HashMap<Position, Content>,
-    filler: Content,
 }
 
-impl<B: Backend, R: RootWidget> Context<B, R> {
+impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
     /// Create a new context
-    pub fn new(config: ContextConfig, setup_config: ContextSetupConfig, backend: B, root: R) -> Self {
+    pub fn new(config: ContextConfig, setup_config: ContextSetupConfig, backend: B, content_processor: C, root: R) -> Self {
         Self {
             config,
             backend,
+            content_processor,
             root,
             setup_config,
             last_draw: None,
             last_size: None,
             content: HashMap::new(),
-            filler: Content::Char(' '),
+            filler: Content::Clear,
         }
     }
 
@@ -178,16 +174,7 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
         }
     }
 
-    /// Set the filler content to a character
-    pub fn set_filler_char(&mut self, character: char) {
-        self.filler = Content::Char(character);
-    }
-
-    /// Set the filler content to a string
-    pub fn set_filler_string<S: ToString>(&mut self, string: S) {
-        self.filler = Content::String(string.to_string());
-    }
-
+    #[inline(always)]
     fn should_draw(&self) -> bool {
         let mut should_draw = true;
 
@@ -243,7 +230,17 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
 
                 self.backend.set_cursor_pos(position + offset)?;
 
-                self.backend.print(self.content.get(&position).unwrap_or(&Content::Null).print(&self.filler))?;
+                let content: &Content = match self.content.get(&position) {
+                    Some(s) => s,
+                    None => &self.filler,
+                };
+
+                self.backend.print(match content {
+                    Content::Clear => String::from(" "),
+                    Content::Styled(character, style) => {
+                        self.content_processor.stringify(*character, style)
+                    },
+                })?;
 
                 if let Some(s) = self.config.draw_col_delay {
                     self.backend.flush()?;
@@ -267,8 +264,12 @@ impl<B: Backend, R: RootWidget> Context<B, R> {
         Ok(())
     }
 
-    fn set(&mut self, position: Position, content: Content) {
-        self.content.insert(position, content);
+    #[inline(always)]
+    fn set(&mut self, position: Position, content: Option<Content>) {
+        match content {
+            Some(s) => self.content.insert(position, s),
+            None => self.content.remove(&position),
+        };
     }
 }
 
@@ -282,7 +283,7 @@ pub struct Canvas {
     /// Transform with modifications
     pub transform: Transform,
     /// Action queue
-    pub waiting: Vec<(Position, Content)>,
+    pub waiting: Vec<(Position, Option<Content>)>,
     /// Index to start reading actions from when drawing a frame
     pub start_index: usize,
 }
@@ -298,6 +299,7 @@ impl Canvas {
         };
     }
 
+    #[inline(always)]
     /// Animate canvas
     pub fn animate<A: Animation>(
         &mut self,
@@ -308,6 +310,7 @@ impl Canvas {
         self.animate_with_offset(animation, animation_data, custom_original, 0.0);
     }
 
+    #[inline(always)]
     /// Animate canvas (with extra offset option)
     pub fn animate_with_offset<A: Animation>(
         &mut self,
@@ -321,11 +324,13 @@ impl Canvas {
         self.transform = animate(animation, animation_data, original, offset);
     }
 
+    #[inline(always)]
     /// Original transform (canvas transform without modifications)
     pub fn original_transform(&self) -> Transform {
         return self.transform_original;
     }
 
+    #[inline(always)]
     /// Returns 'true' if the canvas is actually visible,
     /// the canvas is not visible when either the rows or columns
     /// in the canvas size are 0
@@ -337,8 +342,9 @@ impl Canvas {
         return true;
     }
 
+    #[inline(always)]
     /// Set content at a certain position
-    pub fn set(&mut self, position: Position, content: Content) {
+    pub fn set(&mut self, position: Position, content: Option<Content>) {
         if position.row < 0 || position.col < 0 {
             return;
         }
@@ -350,29 +356,7 @@ impl Canvas {
         }
     }
 
-    /// Draw a character at a position on the canvas
-    pub fn set_char(&mut self, position: Position, character: char) {
-        self.set(position, Content::Char(character));
-    }
-
-    /// Draw a string at a position on the canvas
-    /// this is useful for colored text where there
-    /// is only one visible character, but due to how terminals work,
-    /// there are hidden characters before that one visible character
-    pub fn set_string<S: ToString>(&mut self, position: Position, string: S) {
-        self.set(position, Content::String(string.to_string()));
-    }
-
-    /// Delete a character at a position on the canvas
-    pub fn unset(&mut self, position: Position) {
-        self.set(position, Content::Null);
-    }
-
-    /// Clear a character at a position on the canvas
-    pub fn clear(&mut self, position: Position) {
-        self.set_char(position, ' ');
-    }
-
+    #[inline(always)]
     /// Consume an inner canvas, this is used for widgets that draw child
     /// widgets
     ///
@@ -441,6 +425,7 @@ impl Transform {
         }
     }
 
+    #[inline(always)]
     pub fn apply_lerp(&self, b: Self, t: f64, f: fn(f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {
@@ -454,6 +439,7 @@ impl Transform {
         );
     }
 
+    #[inline(always)]
     pub fn apply_quadratic_bezier(&self, control: Self, b: Self, t: f64, f: fn(f64, f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {
@@ -467,6 +453,7 @@ impl Transform {
         );
     }
 
+    #[inline(always)]
     pub fn apply_cubic_bezier(&self, a_control: Self, b: Self, b_control: Self, t: f64, f: fn(f64, f64, f64, f64, f64) -> f64) -> Self {
         return Self::new(
             Position {

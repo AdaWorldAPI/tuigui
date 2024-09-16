@@ -9,6 +9,8 @@ pub mod widget_creation {
         Size,
         Position,
         WidgetData,
+        Content,
+        Style,
     };
 }
 
@@ -28,5 +30,6 @@ pub mod shader_creation {
         Canvas,
         Position,
         Content,
+        Style,
     };
 }

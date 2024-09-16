@@ -4,6 +4,7 @@ use crate::preludes::widget_creation::*;
 /// Label widget (literally just text)
 pub struct Label {
     pub label: String,
+    pub style: Style,
     widget_data: WidgetData,
 }
 
@@ -14,9 +15,10 @@ impl Label {
     /// where the widget will get funky if it overlays
     /// another widget, but hidden color characters will work
     /// as intended
-    pub fn new<S: ToString>(label: S) -> Self {
+    pub fn new<S: ToString>(label: S, style: Style) -> Self {
         Self {
             label: label.to_string(),
+            style,
             widget_data: WidgetData::new(),
         }
     }
@@ -30,7 +32,7 @@ impl Label {
 impl Widget for Label {
     fn draw(&mut self, canvas: &mut Canvas) {
         for (i, c) in self.label.chars().enumerate() {
-            canvas.set_char(Position::new(i as i16, 0), c);
+            canvas.set(Position::new(i as i16, 0), Some(Content::Styled(c, self.style.clone())));
         }
     }
 

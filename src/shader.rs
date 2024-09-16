@@ -18,7 +18,7 @@ impl Default for ShaderConfig {
 /// Shaders are a way to take in what a widget has drawn and to change it in one way or another
 pub trait Shader {
     /// Apply to canvas
-    fn apply(&mut self, canvas: &Canvas, position: Position, content: &Content) -> Content;
+    fn apply(&mut self, canvas: &Canvas, position: Position, content: &Option<Content>) -> Option<Content>;
 
     /// Configuration
     fn config(&self) -> ShaderConfig;
