@@ -17,3 +17,4 @@ include!(label);
 include!(widget_pointer);
 include!(widget_dyn);
 include!(fill);
+include!(pixel_grid);

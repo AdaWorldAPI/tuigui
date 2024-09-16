@@ -11,6 +11,8 @@ pub mod widget_creation {
         WidgetData,
         Content,
         Style,
+        Color,
+        AnsiColor,
     };
 }
 
@@ -31,5 +33,7 @@ pub mod shader_creation {
         Position,
         Content,
         Style,
+        Color,
+        AnsiColor,
     };
 }
