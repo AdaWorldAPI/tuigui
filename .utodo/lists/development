@@ -1,13 +1,13 @@
 utodo = [
     2,
     0,
-    0,
+    1,
 ]
 
 [pending]
 items = [
+    "Implement a better damage calculation algorithm? (Maybe?)",
     "Implement a faster solution for consuming a canvas.",
-    "Implement a damage system. (Only refresh what needs to be refreshed.)",
 ]
 
 [progress]
@@ -15,6 +15,7 @@ items = []
 
 [finished]
 items = [
+    "Implement a damage system. (Only refresh what needs to be refreshed.)",
     "Add native color support. (Without external crates?)",
     "Use Transform instead of a Position + Size combo.",
     "Use i16 as the type for positions.",

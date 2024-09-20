@@ -53,6 +53,9 @@ pub struct ContextConfig {
     /// If true, don't print at absolute values like (0, 0).
     /// Instead, print relative to where the cursor started
     pub relative_printing: bool,
+    /// Use damaged area calculation to limit how much of the terminal is re-drawn
+    /// (only re-draw what actually changed) (recommended to always keep this set to 'true')
+    pub damaged_only: bool,
 }
 
 impl Default for ContextConfig {
@@ -64,6 +67,7 @@ impl Default for ContextConfig {
             clear_buffer: true,
             custom_size: None,
             relative_printing: false,
+            damaged_only: true,
         }
     }
 }
@@ -90,6 +94,30 @@ impl Default for ContextSetupConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct DrawSummary {
+    /// Set to 'true' if the frame drawing process was skipped
+    /// This can happen when you artificially set a frame draw delay
+    pub skipped: bool,
+    /// The amount of time taken to draw the frame
+    pub duration: std::time::Duration,
+    /// Number of terminal characters altered/printed
+    pub count: usize,
+    /// Terminal area that was re-drawn
+    pub area: Transform,
+}
+
+impl DrawSummary {
+    fn skipped() -> Self {
+        Self {
+            skipped: true,
+            duration: std::time::Duration::ZERO,
+            count: 0,
+            area: Transform::zero(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 /// The context, this handles everything.
 /// It handles drawing the frames, it stores the root
@@ -99,10 +127,13 @@ pub struct Context<B: Backend, C: ContentProcessor, R: RootWidget> {
     pub backend: B,
     pub content_processor: C,
     pub root: R,
-    pub filler: Content,
+    filler: Content,
+    refresh_filler: bool,
     setup_config: ContextSetupConfig,
+    has_drawn_before: bool,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
+    last_damaged: Option<Transform>,
     content: HashMap<Position, Content>,
 }
 
@@ -115,10 +146,13 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
             content_processor,
             root,
             setup_config,
+            has_drawn_before: false,
             last_draw: None,
             last_size: None,
+            last_damaged: None,
             content: HashMap::new(),
             filler: Content::Clear,
+            refresh_filler: true,
         }
     }
 
@@ -193,9 +227,13 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
     }
 
     /// Draw the context (this should be called after every update)
-    pub fn draw(&mut self) -> Result<(), io::Error> {
+    pub fn draw(&mut self) -> Result<DrawSummary, io::Error> {
+        let draw_start_time = std::time::Instant::now();
+
+        let mut draw_count: usize = 0;
+
         if self.should_draw() == false {
-            return Ok(());
+            return Ok(DrawSummary::skipped());
         }
 
         if self.config.clear_buffer {
@@ -224,23 +262,45 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
             self.set(data.0, data.1);
         }
 
-        for row in 0..size.rows {
-            for col in 0..size.cols {
-                let position = Position::new(col as i16, row as i16);
+        let new_damaged: Option<Transform> = canvas.damaged;
+
+        let last_damaged: Option<Transform> = match (self.last_damaged, self.has_drawn_before) {
+            (None, false) => Some(Transform::new(Position::zero(), size)),
+            (l_d, _) => l_d,
+        };
+
+        let total_damaged: Transform = match new_damaged {
+            Some(new_damaged) => match last_damaged {
+                Some(last_damaged) => new_damaged.combined_area(last_damaged),
+                None => new_damaged,
+            },
+            None => last_damaged.unwrap_or(Transform::zero()),
+        };
+
+        let mut draw_area: Transform = match self.config.damaged_only {
+            true => total_damaged,
+            false => Transform::new(Position::zero(), size),
+        };
+
+        if self.refresh_filler {
+            draw_area = Transform::new(Position::zero(), size);
+        }
+
+        for row in 0..draw_area.size.rows {
+            for col in 0..draw_area.size.cols {
+                let position = Position::new(
+                    col as i16 + draw_area.position.col,
+                    row as i16 + draw_area.position.row,
+                );
 
                 self.backend.set_cursor_pos(position + offset)?;
 
-                let content: &Content = match self.content.get(&position) {
-                    Some(s) => s,
-                    None => &self.filler,
+                let content: Content = match self.content.get(&position) {
+                    Some(s) => s.clone(),
+                    None => self.filler.clone(),
                 };
 
-                self.backend.print(match content {
-                    Content::Clear => String::from(" "),
-                    Content::Styled(character, style) => {
-                        self.content_processor.stringify(*character, style)
-                    },
-                })?;
+                self.print(&content, &mut draw_count)?;
 
                 if let Some(s) = self.config.draw_col_delay {
                     self.backend.flush()?;
@@ -258,10 +318,54 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
 
         self.backend.flush()?;
 
+        // Set all the prev stuff.
         self.last_draw = Some(std::time::Instant::now());
         self.last_size = Some(size);
+        self.last_damaged = new_damaged;
+
+        // Untick stuff.
+        self.refresh_filler = false;
+
+        // Very last stuff.
+        self.has_drawn_before = true;
+        let draw_duration = std::time::Instant::now() - draw_start_time;
+        Ok(DrawSummary {
+            skipped: false,
+            duration: draw_duration,
+            count: draw_count,
+            area: draw_area,
+        })
+    }
+
+    #[inline(always)]
+    fn print(&mut self, content: &Content, draw_count: &mut usize) -> Result<(), io::Error> {
+        self.backend.print(match content {
+            Content::Clear => String::from(" "),
+            Content::Styled(character, style) => {
+                self.content_processor.stringify(*character, style)
+            },
+        })?;
+
+        *draw_count += 1;
 
         Ok(())
+    }
+
+    #[inline(always)]
+    /// This is the content that will be used in place
+    /// of empty spots not drawn over by a canvas
+    /// (the background content essentially)
+    pub fn set_filler(&mut self, content: Content) {
+        if self.filler != content {
+            self.refresh_filler = true;
+        }
+
+        self.filler = content;
+    }
+
+    #[inline(always)]
+    pub fn get_filler(&self) -> &Content {
+        return &self.filler;
     }
 
     #[inline(always)]
@@ -278,24 +382,27 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
 /// relative to the parent, and then tell a widget to draw to that canvas
 /// via a mutable reference
 pub struct Canvas {
-    /// Transform without modifications
-    transform_original: Transform,
     /// Transform with modifications
     pub transform: Transform,
     /// Action queue
     pub waiting: Vec<(Position, Option<Content>)>,
     /// Index to start reading actions from when drawing a frame
     pub start_index: usize,
+    /// Damaged area
+    damaged: Option<Transform>,
+    /// Transform without modifications
+    transform_original: Transform,
 }
 
 impl Canvas {
     /// Create a new canvas
     pub fn new(transform: Transform) -> Self {
         return Self {
-            transform_original: transform,
             transform,
             waiting: Vec::new(),
             start_index: 0,
+            damaged: None,
+            transform_original: transform,
         };
     }
 
@@ -352,6 +459,11 @@ impl Canvas {
         if position.row < self.transform.size.rows as i16 && position.col < self.transform.size.cols as i16 {
             let data = (self.transform.position + position, content);
 
+            self.damaged = Some(match self.damaged {
+                Some(damaged) => damaged.expand_to_position(data.0),
+                None => Transform::new(data.0, Size::new(1, 1)),
+            });
+
             self.waiting.push(data);
         }
     }
@@ -407,6 +519,13 @@ impl Canvas {
         for i in inner_canvas.waiting {
             self.set(i.0, i.1);
         }
+
+        if let Some(inner_damaged) = inner_canvas.damaged {
+            self.damaged = Some(match self.damaged {
+                Some(s) => s.combined_area(inner_damaged),
+                None => inner_damaged,
+            });
+        }
     }
 }
 
@@ -423,6 +542,67 @@ impl Transform {
             position,
             size,
         }
+    }
+
+    pub fn zero() -> Self {
+        Self::new(Position::zero(), Size::zero())
+    }
+
+    /// Same as combining for total area, but treating the position
+    /// as a transform of size (1, 1)
+    ///
+    /// # Examples:
+    /// ```rust
+    /// use tuigui::{ Transform, Position, Size };
+    ///
+    /// fn main() {
+    ///     let area = Transform::new(Position::new(12, 8), Size::new(10, 6));
+    ///     let expanded = area.expand_to_position(Position::new(4, 5));
+    ///
+    ///     assert_eq!(expanded, Transform::new(Position::new(4, 5), Size::new(18, 9)));
+    /// }
+    /// ```
+    pub fn expand_to_position(&self, position: Position) -> Self {
+        return self.combined_area(Self::new(position, Size::new(1, 1)));
+    }
+
+    /// Return the total rectangular area of 2 transforms
+    ///
+    /// # Examples:
+    /// ```rust
+    /// use tuigui::{ Transform, Position, Size };
+    ///
+    /// fn main() {
+    ///     let area_1 = Transform::new(Position::new(2, 4), Size::new(7, 5));
+    ///     let area_2 = Transform::new(Position::new(10, 11), Size::new(2, 3));
+    ///
+    ///     let total_area = area_1.combined_area(area_2);
+    ///
+    ///     assert_eq!(total_area, Transform::new(Position::new(2, 4), Size::new(10, 10)));
+    /// }
+    /// ```
+    pub fn combined_area(&self, other: Self) -> Self {
+        let mut total = *self;
+
+        if other.position.row < total.position.row {
+            total.size.rows += (total.position.row - other.position.row) as u16;
+            total.position.row = other.position.row;
+        }
+
+        if other.position.col < total.position.col {
+            total.size.cols += (total.position.col - other.position.col) as u16;
+            total.position.col = other.position.col;
+        }
+
+        if other.size.rows as i16 + other.position.row >= total.size.rows as i16 + total.position.row {
+            total.size.rows = ((other.size.rows as i16 + other.position.row) - total.position.row) as u16;
+        }
+
+        if other.size.cols as i16 + other.position.col >= total.size.cols as i16 + total.position.col {
+            total.size.cols = ((other.size.cols as i16 + other.position.col) - total.position.col) as u16;
+        }
+
+        return total;
     }
 
     #[inline(always)]
@@ -482,6 +662,10 @@ impl Size {
             rows,
         }
     }
+
+    pub fn zero() -> Self {
+        Self::new(0, 0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -497,6 +681,10 @@ impl Position {
             col,
             row,
         }
+    }
+
+    pub fn zero() -> Self {
+        Self::new(0, 0)
     }
 }
 
