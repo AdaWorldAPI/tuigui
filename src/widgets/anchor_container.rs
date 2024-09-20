@@ -33,17 +33,25 @@ impl Anchor {
     }
 
     fn get_position(&self, canvas_size: Size, widget_size: Size) -> Position {
-        let col = match self.col {
+        let mut col = match self.col {
             ColAnchor::Left => 0,
             ColAnchor::Center => canvas_size.cols.saturating_sub(widget_size.cols) >> 1,
             ColAnchor::Right => canvas_size.cols.saturating_sub(widget_size.cols),
         };
 
-        let row = match self.row {
+        let mut row = match self.row {
             RowAnchor::Top => 0,
             RowAnchor::Center => canvas_size.rows.saturating_sub(widget_size.rows) >> 1,
             RowAnchor::Bottom => canvas_size.rows.saturating_sub(widget_size.rows),
         };
+
+        if widget_size.cols > canvas_size.cols {
+            col = 0;
+        }
+
+        if widget_size.rows > canvas_size.rows {
+            row = 0;
+        }
 
         Position::new(col as i16, row as i16)
     }
@@ -108,7 +116,20 @@ impl<W: Widget> Widget for AnchorContainer<W> {
         let child_info = self.widget.widget_info();
 
         WidgetInfo {
-            size_info: child_info.size_info,
+            size_info: match child_info.size_info {
+                WidgetSizeInfo::Dynamic { min, .. } => {
+                    WidgetSizeInfo::Dynamic {
+                        min,
+                        max: None,
+                    }
+                },
+                WidgetSizeInfo::Fixed(size) => {
+                    WidgetSizeInfo::Dynamic {
+                        min: Some(size),
+                        max: None,
+                    }
+                },
+            },
         }
     }
 

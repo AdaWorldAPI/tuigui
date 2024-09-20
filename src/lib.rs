@@ -264,18 +264,12 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
 
         let new_damaged: Option<Transform> = canvas.damaged;
 
-        let last_damaged: Option<Transform> = match (self.last_damaged, self.has_drawn_before) {
-            (None, false) => Some(Transform::new(Position::zero(), size)),
-            (l_d, _) => l_d,
-        };
-
-        let total_damaged: Transform = match new_damaged {
-            Some(new_damaged) => match last_damaged {
-                Some(last_damaged) => new_damaged.combined_area(last_damaged),
-                None => new_damaged,
-            },
-            None => last_damaged.unwrap_or(Transform::zero()),
-        };
+        let total_damaged: Transform = compute_refresh_area(
+            new_damaged,
+            self.last_damaged,
+            self.has_drawn_before,
+            size,
+        ).unwrap_or(Transform::zero());
 
         let mut draw_area: Transform = match self.config.damaged_only {
             true => total_damaged,
@@ -289,9 +283,9 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
         for row in 0..draw_area.size.rows {
             for col in 0..draw_area.size.cols {
                 let position = Position::new(
-                    col as i16 + draw_area.position.col,
-                    row as i16 + draw_area.position.row,
-                );
+                    col as i16,
+                    row as i16,
+                ) + draw_area.position;
 
                 self.backend.set_cursor_pos(position + offset)?;
 
@@ -527,6 +521,25 @@ impl Canvas {
             });
         }
     }
+}
+
+pub fn compute_refresh_area(
+    damaged: Option<Transform>,
+    prev_damaged: Option<Transform>,
+    has_drawn_before: bool,
+    full_size: Size,
+) -> Option<Transform> {
+    let last_damaged: Option<Transform> = match (prev_damaged, has_drawn_before) {
+        (None, false) => Some(Transform::new(Position::zero(), full_size)),
+        (l_d, _) => l_d,
+    };
+
+    return match (damaged, last_damaged) {
+        (Some(damaged), Some(last_damaged)) => Some(damaged.combined_area(last_damaged)),
+        (Some(damaged), None) => Some(damaged),
+        (None, Some(last_damaged)) => Some(last_damaged),
+        (None, None) => None,
+    };
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]

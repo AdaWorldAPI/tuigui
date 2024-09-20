@@ -32,12 +32,14 @@ impl<W: Widget> Widget for BoxContainer<W> {
 
         let count = self.widgets.len();
 
-        let (scalar, remainder) = match self.orientation {
+        let (scalar, _remainder) = match self.orientation {
             Orientation::Horizontal => (canvas.transform.size.cols / count as u16, canvas.transform.size.cols.rem_euclid(count as u16)),
             Orientation::Vertical => (canvas.transform.size.rows / count as u16, canvas.transform.size.rows.rem_euclid(count as u16)),
         };
 
         let mut next_position: i16 = 0;
+
+        let mut total_size: u16 = 0;
 
         for (i, widget) in self.widgets.iter_mut().enumerate() {
             let widget_info = widget.widget_info();
@@ -64,11 +66,18 @@ impl<W: Widget> Widget for BoxContainer<W> {
                 size,
             ));
 
+            total_size += match self.orientation {
+                Orientation::Horizontal => size.cols,
+                Orientation::Vertical => size.rows,
+            };
+
             if i == count - 1 {
                 match self.orientation {
-                    Orientation::Horizontal => inner_canvas.transform.size.cols += remainder,
-                    Orientation::Vertical => inner_canvas.transform.size.rows += remainder,
+                    Orientation::Horizontal => inner_canvas.transform.size.cols += canvas.transform.size.cols - total_size,
+                    Orientation::Vertical => inner_canvas.transform.size.rows += canvas.transform.size.rows - total_size,
                 };
+
+                inner_canvas.transform.size = widget_info.size_info.correct_size(inner_canvas.transform.size);
             }
 
             widget.draw(&mut inner_canvas);
