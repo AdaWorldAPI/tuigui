@@ -89,6 +89,22 @@ pub enum WidgetSizeInfo {
 }
 
 impl WidgetSizeInfo {
+    /// Get minimum size
+    pub fn get_min(&self) -> Size {
+        match self {
+            Self::Dynamic { min, .. } => min.unwrap_or(Size::zero()),
+            Self::Fixed(fixed) => *fixed,
+        }
+    }
+
+    /// Get maximum size
+    pub fn get_max(&self) -> Size {
+        match self {
+            Self::Dynamic { max, .. } => max.unwrap_or(Size::new(u16::MAX, u16::MAX)),
+            Self::Fixed(fixed) => *fixed,
+        }
+    }
+
     /// Correct a size, this is used for things like correcting
     /// a canvas in the parent widget. If the child's canvas is too
     /// small or too big, this function will correct the size according

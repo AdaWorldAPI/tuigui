@@ -12,6 +12,7 @@ include!(anchor_container);
 include!(animation_container);
 include!(shader_container);
 include!(float_container);
+include!(grow_container);
 include!(layers);
 include!(label);
 include!(widget_pointer);
