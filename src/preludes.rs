@@ -3,7 +3,6 @@ pub mod widget_creation {
         Widget,
         WidgetInfo,
         WidgetSizeInfo,
-        RootWidget,
         Canvas,
         Transform,
         Size,

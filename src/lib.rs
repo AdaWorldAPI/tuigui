@@ -122,7 +122,7 @@ impl DrawSummary {
 /// The context, this handles everything.
 /// It handles drawing the frames, it stores the root
 /// widget, it calls backend commands, etc...
-pub struct Context<B: Backend, C: ContentProcessor, R: RootWidget> {
+pub struct Context<B: Backend, C: ContentProcessor, R: Widget> {
     pub config: ContextConfig,
     pub backend: B,
     pub content_processor: C,
@@ -137,7 +137,7 @@ pub struct Context<B: Backend, C: ContentProcessor, R: RootWidget> {
     content: HashMap<Position, Content>,
 }
 
-impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
+impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
     /// Create a new context
     pub fn new(config: ContextConfig, setup_config: ContextSetupConfig, backend: B, content_processor: C, root: R) -> Self {
         Self {
@@ -251,6 +251,8 @@ impl<B: Backend, C: ContentProcessor, R: RootWidget> Context<B, C, R> {
         } - Size::new(offset.col as u16, offset.row as u16);
 
         let mut canvas = Canvas::new(Transform::new(Position::new(0, 0), size));
+
+        canvas.transform.size = self.root.widget_info().size_info.correct_size(canvas.transform.size);
 
         self.root.draw(&mut canvas);
 

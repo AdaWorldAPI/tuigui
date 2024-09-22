@@ -73,8 +73,8 @@ impl<W: Widget> Widget for BoxContainer<W> {
 
             if i == count - 1 {
                 match self.orientation {
-                    Orientation::Horizontal => inner_canvas.transform.size.cols += canvas.transform.size.cols - total_size,
-                    Orientation::Vertical => inner_canvas.transform.size.rows += canvas.transform.size.rows - total_size,
+                    Orientation::Horizontal => inner_canvas.transform.size.cols += canvas.transform.size.cols.saturating_sub(total_size),
+                    Orientation::Vertical => inner_canvas.transform.size.rows += canvas.transform.size.rows.saturating_sub(total_size),
                 };
 
                 inner_canvas.transform.size = widget_info.size_info.correct_size(inner_canvas.transform.size);

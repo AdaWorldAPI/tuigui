@@ -3,13 +3,6 @@ use crate::{
     Size,
 };
 
-/// This trait does nothing but allow a widget to be used
-/// as a root widget. Root widgets are responsible for
-/// resizing their child's canvas and whatnot, since the context
-/// and other widgets that use root widgets don't resize the canvas
-/// according to the widget's size information
-pub trait RootWidget: Widget {}
-
 /// All widgets implement this trait.
 /// You can also create your own widgets by
 /// implementing this trait yourself!
