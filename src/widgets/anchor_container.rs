@@ -32,24 +32,25 @@ impl Anchor {
         }
     }
 
-    fn get_position(&self, canvas_size: Size, widget_size: Size) -> Position {
+    /// Calculate the position of an area based on the parent (usually a canvas) size and the child (usually a widget) size
+    pub fn get_position(&self, parent_size: Size, child_size: Size) -> Position {
         let mut col = match self.col {
             ColAnchor::Left => 0,
-            ColAnchor::Center => canvas_size.cols.saturating_sub(widget_size.cols) >> 1,
-            ColAnchor::Right => canvas_size.cols.saturating_sub(widget_size.cols),
+            ColAnchor::Center => parent_size.cols.saturating_sub(child_size.cols) >> 1,
+            ColAnchor::Right => parent_size.cols.saturating_sub(child_size.cols),
         };
 
         let mut row = match self.row {
             RowAnchor::Top => 0,
-            RowAnchor::Center => canvas_size.rows.saturating_sub(widget_size.rows) >> 1,
-            RowAnchor::Bottom => canvas_size.rows.saturating_sub(widget_size.rows),
+            RowAnchor::Center => parent_size.rows.saturating_sub(child_size.rows) >> 1,
+            RowAnchor::Bottom => parent_size.rows.saturating_sub(child_size.rows),
         };
 
-        if widget_size.cols > canvas_size.cols {
+        if child_size.cols > parent_size.cols {
             col = 0;
         }
 
-        if widget_size.rows > canvas_size.rows {
+        if child_size.rows > parent_size.rows {
             row = 0;
         }
 
@@ -64,6 +65,10 @@ pub enum AnchorContainerWidgetSize {
     Fixed(Size),
     /// Relative, changes when the terminal is resized
     Ratio(Size),
+    /// Use the minimum size configured by the widget
+    Min,
+    /// Use the maximum size configured by the widget
+    Max,
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -97,9 +102,13 @@ impl<W: Widget> Widget for AnchorContainer<W> {
             return;
         }
 
+        let child_info = self.widget.widget_info();
+
         let size = match self.widget_size {
             AnchorContainerWidgetSize::Fixed(size) => size,
             AnchorContainerWidgetSize::Ratio(ratio) => canvas.transform.size / ratio,
+            AnchorContainerWidgetSize::Min => child_info.size_info.get_min(),
+            AnchorContainerWidgetSize::Max => child_info.size_info.get_max(),
         };
 
         let mut inner = Canvas::new(Transform::new(

@@ -563,6 +563,38 @@ impl Transform {
         Self::new(Position::zero(), Size::zero())
     }
 
+    /// Returns 'true' if the given position lies somewhere inside the transform as an area
+    ///
+    /// # Examples:
+    /// ```rust
+    /// use tuigui::{ Transform, Position, Size };
+    ///
+    /// fn main() {
+    ///     let area = Transform::new(Position::new(12, 8), Size::new(10, 6));
+    ///     let points = [ // (position, inside)
+    ///         (Position::new(12, 8), true),
+    ///         (Position::new(21, 13), true),
+    ///         (Position::new(22, 13), false),
+    ///         (Position::new(15, 10), true),
+    ///     ];
+    ///
+    ///     for i in points {
+    ///         assert_eq!(area.contains_point(i.0), i.1);
+    ///     }
+    /// }
+    /// ```
+    pub fn contains_point(&self, position: Position) -> bool {
+        if position.col >= self.position.col
+        && position.row >= self.position.row {
+            if position.col < self.size.cols as i16 + self.position.col
+            && position.row < self.size.rows as i16 + self.position.row {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// Same as combining for total area, but treating the position
     /// as a transform of size (1, 1)
     ///

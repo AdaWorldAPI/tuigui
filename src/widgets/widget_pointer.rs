@@ -1,5 +1,5 @@
 use std::rc::Rc;
-use std::sync::RwLock;
+use std::sync::Mutex;
 
 use crate::preludes::widget_creation::*;
 
@@ -45,12 +45,12 @@ use crate::preludes::widget_creation::*;
 ///
 ///     // But, since we passed in a clone of the label pointer,
 ///     // we can access its data!
-///     let old_label_text: String = my_label_ptr.pointer.read().unwrap().label.clone();
-///     my_label_ptr.pointer.write().unwrap().set_label("ABC XYZ");
+///     let old_label_text: String = my_label_ptr.pointer.lock().unwrap().label.clone();
+///     my_label_ptr.pointer.lock().unwrap().set_label("ABC XYZ");
 /// }
 /// ```
 pub struct WidgetPointer<W: Widget> {
-    pub pointer: Rc<RwLock<W>>,
+    pub pointer: Rc<Mutex<W>>,
     widget_data: WidgetData,
 }
 
@@ -58,7 +58,7 @@ impl<W: Widget> WidgetPointer<W> {
     /// Create new widget pointer
     pub fn new(widget: W) -> Self {
         Self {
-            pointer: Rc::new(RwLock::new(widget)),
+            pointer: Rc::new(Mutex::new(widget)),
             widget_data: WidgetData::new(),
         }
     }
@@ -66,11 +66,11 @@ impl<W: Widget> WidgetPointer<W> {
 
 impl<W: Widget> Widget for WidgetPointer<W> {
     fn draw(&mut self, canvas: &mut Canvas) {
-        self.pointer.write().unwrap().draw(canvas);
+        self.pointer.lock().unwrap().draw(canvas);
     }
 
     fn widget_info(&self) -> WidgetInfo {
-        return self.pointer.read().unwrap().widget_info();
+        return self.pointer.lock().unwrap().widget_info();
     }
 
     fn widget_data(&mut self) -> &mut WidgetData {
