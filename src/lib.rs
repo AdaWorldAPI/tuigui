@@ -42,10 +42,6 @@ pub struct ContextConfig {
     /// on whether or not the context should draw, there is no thread
     /// sleeping going on here
     pub frame_delay: Option<std::time::Duration>,
-    /// This is blocking, and it is a delay for drawing each row
-    pub draw_row_delay: Option<std::time::Duration>,
-    /// This is blocking, and it is a delay for drawing each column
-    pub draw_col_delay: Option<std::time::Duration>,
     /// Clear the content buffer before every frame draw
     pub clear_buffer: bool,
     /// Specify a custom size for the context to use as the screen size
@@ -62,8 +58,6 @@ impl Default for ContextConfig {
     fn default() -> Self {
         Self {
             frame_delay: None,
-            draw_row_delay: None,
-            draw_col_delay: None,
             clear_buffer: true,
             custom_size: None,
             relative_printing: false,
@@ -103,19 +97,8 @@ pub struct DrawSummary {
     pub duration: std::time::Duration,
     /// Number of terminal characters altered/printed
     pub count: usize,
-    /// Terminal area that was re-drawn
-    pub area: Transform,
-}
-
-impl DrawSummary {
-    fn skipped() -> Self {
-        Self {
-            skipped: true,
-            duration: std::time::Duration::ZERO,
-            count: 0,
-            area: Transform::zero(),
-        }
-    }
+    /// Index of the drawn buffer
+    pub drawn_buffer: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -128,13 +111,14 @@ pub struct Context<B: Backend, C: ContentProcessor, R: Widget> {
     pub content_processor: C,
     pub root: R,
     filler: Content,
-    refresh_filler: bool,
+    refresh_all: bool,
     setup_config: ContextSetupConfig,
     has_drawn_before: bool,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
-    last_damaged: Option<Transform>,
-    content: HashMap<Position, Content>,
+    last_damaged: Vec<Position>,
+    buffers: [HashMap<Position, Content>; 2],
+    front_buffer: usize,
 }
 
 impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
@@ -149,10 +133,14 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
             has_drawn_before: false,
             last_draw: None,
             last_size: None,
-            last_damaged: None,
-            content: HashMap::new(),
+            last_damaged: Vec::new(),
+            buffers: [
+                HashMap::new(),
+                HashMap::new(),
+            ],
+            front_buffer: 0,
             filler: Content::Clear,
-            refresh_filler: true,
+            refresh_all: true,
         }
     }
 
@@ -226,18 +214,62 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
         return should_draw;
     }
 
+    #[inline(always)]
+    fn front_buffer_index(&self) -> usize {
+        return self.front_buffer;
+    }
+
+    #[inline(always)]
+    fn back_buffer_index(&self) -> usize {
+        return match self.front_buffer_index() {
+            0 => 1,
+            1 => 0,
+            _ => unreachable!(),
+        }
+    }
+
+    #[inline(always)]
+    fn swap_buffers(&mut self) {
+        self.front_buffer = self.back_buffer_index();
+    }
+
+    #[inline(always)]
+    fn draw_char(
+        &mut self,
+        position: Position,
+        offset: Position,
+        buffer_index: usize,
+        draw_count: &mut usize,
+    ) -> Result<(), io::Error> {
+        self.backend.set_cursor_pos(position + offset)?;
+
+        let content: Content = match self.buffers[buffer_index].get(&position) {
+            Some(s) => s.clone(),
+            None => self.filler.clone(),
+        };
+
+        self.print(&content, draw_count)?;
+
+        return Ok(());
+    }
+
     /// Draw the context (this should be called after every update)
-    pub fn draw(&mut self) -> Result<DrawSummary, io::Error> {
+    pub fn draw(&mut self) -> Result<Option<DrawSummary>, io::Error> {
         let draw_start_time = std::time::Instant::now();
 
         let mut draw_count: usize = 0;
 
         if self.should_draw() == false {
-            return Ok(DrawSummary::skipped());
+            return Ok(None);
         }
 
+        self.swap_buffers();
+
+        let front_index = self.front_buffer_index();
+        let back_index = self.back_buffer_index();
+
         if self.config.clear_buffer {
-            self.content.clear();
+            self.buffers[front_index] = HashMap::new();
         }
 
         let offset = match self.config.relative_printing {
@@ -261,52 +293,45 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
                 continue;
             }
 
-            self.set(data.0, data.1);
+            self.set(front_index, data.0, data.1);
         }
 
-        let new_damaged: Option<Transform> = canvas.damaged;
+        let mut new_damaged: Vec<Position> = Vec::new();
 
-        let total_damaged: Transform = compute_refresh_area(
-            new_damaged,
-            self.last_damaged,
-            self.has_drawn_before,
-            size,
-        ).unwrap_or(Transform::zero());
+        for col in 0..size.cols {
+            for row in 0..size.rows {
+                let position = Position::new(col as i16, row as i16);
 
-        let mut draw_area: Transform = match self.config.damaged_only {
-            true => total_damaged,
-            false => Transform::new(Position::zero(), size),
-        };
+                let back_content = self.buffers[back_index].get(&position);
+                let front_content = self.buffers[front_index].get(&position);
 
-        if self.refresh_filler {
-            draw_area = Transform::new(Position::zero(), size);
-        }
-
-        for row in 0..draw_area.size.rows {
-            for col in 0..draw_area.size.cols {
-                let position = Position::new(
-                    col as i16,
-                    row as i16,
-                ) + draw_area.position;
-
-                self.backend.set_cursor_pos(position + offset)?;
-
-                let content: Content = match self.content.get(&position) {
-                    Some(s) => s.clone(),
-                    None => self.filler.clone(),
-                };
-
-                self.print(&content, &mut draw_count)?;
-
-                if let Some(s) = self.config.draw_col_delay {
-                    self.backend.flush()?;
-                    std::thread::sleep(s);
+                if front_content != back_content {
+                    new_damaged.push(position);
                 }
             }
+        }
 
-            if let Some(s) = self.config.draw_row_delay {
-                self.backend.flush()?;
-                std::thread::sleep(s);
+        if size != self.last_size.unwrap_or(size) {
+            self.refresh_all = true;
+        }
+
+        if self.config.damaged_only == false || self.refresh_all {
+            for row in 0..size.rows {
+                for col in 0..size.cols {
+                    let position = Position::new(col as i16, row as i16);
+
+                    self.draw_char(position, offset, front_index, &mut draw_count)?;
+                }
+            }
+        } else {
+            for position in new_damaged.iter() {
+                self.draw_char(*position, offset, front_index, &mut draw_count)?;
+            }
+
+            for i in 0..self.last_damaged.len() {
+                let position = self.last_damaged[i]; // Ownership and borrowing screwed me over.
+
+                self.draw_char(position, offset, front_index, &mut draw_count)?;
             }
         }
 
@@ -320,17 +345,17 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
         self.last_damaged = new_damaged;
 
         // Untick stuff.
-        self.refresh_filler = false;
+        self.refresh_all = false;
 
         // Very last stuff.
         self.has_drawn_before = true;
         let draw_duration = std::time::Instant::now() - draw_start_time;
-        Ok(DrawSummary {
+        Ok(Some(DrawSummary {
             skipped: false,
             duration: draw_duration,
             count: draw_count,
-            area: draw_area,
-        })
+            drawn_buffer: front_index,
+        }))
     }
 
     #[inline(always)]
@@ -353,7 +378,7 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
     /// (the background content essentially)
     pub fn set_filler(&mut self, content: Content) {
         if self.filler != content {
-            self.refresh_filler = true;
+            self.refresh_all = true;
         }
 
         self.filler = content;
@@ -365,10 +390,10 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
     }
 
     #[inline(always)]
-    fn set(&mut self, position: Position, content: Option<Content>) {
+    fn set(&mut self, buffer_index: usize, position: Position, content: Option<Content>) {
         match content {
-            Some(s) => self.content.insert(position, s),
-            None => self.content.remove(&position),
+            Some(s) => self.buffers[buffer_index].insert(position, s),
+            None => self.buffers[buffer_index].remove(&position),
         };
     }
 }
@@ -384,8 +409,6 @@ pub struct Canvas {
     pub waiting: Vec<(Position, Option<Content>)>,
     /// Index to start reading actions from when drawing a frame
     pub start_index: usize,
-    /// Damaged area
-    damaged: Option<Transform>,
     /// Transform without modifications
     transform_original: Transform,
 }
@@ -397,7 +420,6 @@ impl Canvas {
             transform,
             waiting: Vec::new(),
             start_index: 0,
-            damaged: None,
             transform_original: transform,
         };
     }
@@ -455,11 +477,6 @@ impl Canvas {
         if position.row < self.transform.size.rows as i16 && position.col < self.transform.size.cols as i16 {
             let data = (self.transform.position + position, content);
 
-            self.damaged = Some(match self.damaged {
-                Some(damaged) => damaged.expand_to_position(data.0),
-                None => Transform::new(data.0, Size::new(1, 1)),
-            });
-
             self.waiting.push(data);
         }
     }
@@ -514,13 +531,6 @@ impl Canvas {
     pub fn consume(&mut self, inner_canvas: Self) {
         for i in inner_canvas.waiting {
             self.set(i.0, i.1);
-        }
-
-        if let Some(inner_damaged) = inner_canvas.damaged {
-            self.damaged = Some(match self.damaged {
-                Some(s) => s.combined_area(inner_damaged),
-                None => inner_damaged,
-            });
         }
     }
 }
