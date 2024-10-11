@@ -90,9 +90,6 @@ impl Default for ContextSetupConfig {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct DrawSummary {
-    /// Set to 'true' if the frame drawing process was skipped
-    /// This can happen when you artificially set a frame draw delay
-    pub skipped: bool,
     /// The amount of time taken to draw the frame
     pub duration: std::time::Duration,
     /// Number of terminal characters altered/printed
@@ -116,7 +113,6 @@ pub struct Context<B: Backend, C: ContentProcessor, R: Widget> {
     has_drawn_before: bool,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
-    last_damaged: Vec<Position>,
     buffers: [HashMap<Position, Content>; 2],
     front_buffer: usize,
 }
@@ -133,7 +129,6 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
             has_drawn_before: false,
             last_draw: None,
             last_size: None,
-            last_damaged: Vec::new(),
             buffers: [
                 HashMap::new(),
                 HashMap::new(),
@@ -233,27 +228,11 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
         self.front_buffer = self.back_buffer_index();
     }
 
-    #[inline(always)]
-    fn draw_char(
-        &mut self,
-        position: Position,
-        offset: Position,
-        buffer_index: usize,
-        draw_count: &mut usize,
-    ) -> Result<(), io::Error> {
-        self.backend.set_cursor_pos(position + offset)?;
-
-        let content: Content = match self.buffers[buffer_index].get(&position) {
-            Some(s) => s.clone(),
-            None => self.filler.clone(),
-        };
-
-        self.print(&content, draw_count)?;
-
-        return Ok(());
-    }
-
     /// Draw the context (this should be called after every update)
+    ///
+    /// This function returns a summary if the draw actually took place
+    /// sometimes drawing a frame is skipped
+    /// (that is how non-blocking frame delay is implemented)
     pub fn draw(&mut self) -> Result<Option<DrawSummary>, io::Error> {
         let draw_start_time = std::time::Instant::now();
 
@@ -296,42 +275,32 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
             self.set(front_index, data.0, data.1);
         }
 
-        let mut new_damaged: Vec<Position> = Vec::new();
-
-        for col in 0..size.cols {
-            for row in 0..size.rows {
-                let position = Position::new(col as i16, row as i16);
-
-                let back_content = self.buffers[back_index].get(&position);
-                let front_content = self.buffers[front_index].get(&position);
-
-                if front_content != back_content {
-                    new_damaged.push(position);
-                }
-            }
-        }
-
         if size != self.last_size.unwrap_or(size) {
             self.refresh_all = true;
         }
 
-        if self.config.damaged_only == false || self.refresh_all {
-            for row in 0..size.rows {
-                for col in 0..size.cols {
-                    let position = Position::new(col as i16, row as i16);
+        for row in 0..size.rows {
+            for col in 0..size.cols {
+                let position = Position::new(col as i16, row as i16);
+                let draw_position = position + offset;
 
-                    self.draw_char(position, offset, front_index, &mut draw_count)?;
+                let back_content = self.buffers[back_index].get(&position);
+                let front_content = self.buffers[front_index].get(&position);
+
+                let should_draw: bool = self.refresh_all
+                    || self.config.damaged_only == false
+                    || front_content != back_content;
+
+                if should_draw {
+                    self.backend.set_cursor_pos(draw_position)?;
+
+                    let content: Content = match self.buffers[front_index].get(&position) {
+                        Some(s) => s.clone(),
+                        None => self.filler.clone(),
+                    };
+
+                    self.print(&content, &mut draw_count)?;
                 }
-            }
-        } else {
-            for position in new_damaged.iter() {
-                self.draw_char(*position, offset, front_index, &mut draw_count)?;
-            }
-
-            for i in 0..self.last_damaged.len() {
-                let position = self.last_damaged[i]; // Ownership and borrowing screwed me over.
-
-                self.draw_char(position, offset, front_index, &mut draw_count)?;
             }
         }
 
@@ -342,7 +311,6 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
         // Set all the prev stuff.
         self.last_draw = Some(std::time::Instant::now());
         self.last_size = Some(size);
-        self.last_damaged = new_damaged;
 
         // Untick stuff.
         self.refresh_all = false;
@@ -351,7 +319,6 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
         self.has_drawn_before = true;
         let draw_duration = std::time::Instant::now() - draw_start_time;
         Ok(Some(DrawSummary {
-            skipped: false,
             duration: draw_duration,
             count: draw_count,
             drawn_buffer: front_index,

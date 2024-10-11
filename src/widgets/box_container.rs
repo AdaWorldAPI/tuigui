@@ -3,7 +3,9 @@ use crate::preludes::widget_creation::*;
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Orientation
 pub enum Orientation {
+    /// Side to side
     Horizontal,
+    /// Up and down
     Vertical,
 }
 
