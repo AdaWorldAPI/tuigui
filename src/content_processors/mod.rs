@@ -23,8 +23,8 @@ impl BareBonesContentProcessor {
     }
 }
 
-impl crate::ContentProcessor for BareBonesContentProcessor {
-    fn stringify(&mut self, character: char, _style: &crate::Style) -> String {
+impl crate::ContentProcessor<String> for BareBonesContentProcessor {
+    fn process(&mut self, character: char, _style: &crate::Style) -> String {
         format!("{}", character)
     }
 }

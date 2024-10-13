@@ -23,7 +23,7 @@ pub enum ClearType {
 /// backends are responsible for everything regarding the terminal.
 /// This means you could actually implement a backend that talks to
 /// a GUI written in GTK, QT, Iced, or anything else!
-pub trait Backend {
+pub trait Backend<T> {
     /// Flush queued changes
     fn flush(&mut self) -> Result<(), io::Error>;
 
@@ -46,7 +46,7 @@ pub trait Backend {
     fn show_cursor(&mut self, enable: bool) -> Result<(), io::Error>;
 
     /// Print to the screen
-    fn print<S: AsRef<str>>(&mut self, print: S) -> Result<(), io::Error>;
+    fn print(&mut self, print: T) -> Result<(), io::Error>;
 
     /// Get the cursor's position
     fn cursor_position(&self) -> Result<Position, io::Error>;

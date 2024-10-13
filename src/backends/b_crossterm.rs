@@ -1,8 +1,7 @@
 use std::io::{ self, Write };
 use crossterm::{ QueueableCommand, terminal, cursor };
 
-use crate::{ Backend, ClearType };
-use crate::{ Size, Position };
+use crate::preludes::backend_creation::*;
 
 /// CrossTerm Backend
 pub struct CrosstermBackend {
@@ -17,7 +16,7 @@ impl CrosstermBackend {
     }
 }
 
-impl Backend for CrosstermBackend {
+impl Backend<String> for CrosstermBackend {
     fn flush(&mut self) -> Result<(), io::Error> {
         self.stdout.flush()
     }
@@ -80,8 +79,8 @@ impl Backend for CrosstermBackend {
         Ok(())
     }
 
-    fn print<S: AsRef<str>>(&mut self, content: S) -> Result<(), io::Error> {
-        write!(self.stdout, "{}", content.as_ref())?;
+    fn print(&mut self, content: String) -> Result<(), io::Error> {
+        write!(self.stdout, "{}", content)?;
 
         Ok(())
     }

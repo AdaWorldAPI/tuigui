@@ -1,14 +1,15 @@
 [package]
 name = "tuigui"
 authors = ["Jackson Novak <jacksonnovak@proton.me>"]
-version = "0.14.1"
+version = "0.15.0"
 edition = "2021"
 license = "MIT"
 repository = "https://gitlab.com/oglo-crates/tuigui"
 description = "An easy-to-use, highly extensible, and speedy TUI library."
 
 [features]
-default = ["hashbrown", "content_proc_owo_colors"]
+default = ["hashbrown", "terminal_ready"]
+terminal_ready = ["backend_crossterm", "content_proc_owo_colors"]
 backend_crossterm = ["dep:crossterm"]
 content_proc_owo_colors = ["dep:owo-colors"]
 

@@ -26,7 +26,7 @@ impl<S: Shader> Shaders<S> {
             };
         }
 
-        canvas.start_index = old_len;
+        canvas.set_start_index(old_len);
     }
 }
 

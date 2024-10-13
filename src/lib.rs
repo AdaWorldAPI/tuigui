@@ -102,7 +102,7 @@ pub struct DrawSummary {
 /// The context, this handles everything.
 /// It handles drawing the frames, it stores the root
 /// widget, it calls backend commands, etc...
-pub struct Context<B: Backend, C: ContentProcessor, R: Widget> {
+pub struct Context<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Widget> {
     pub config: ContextConfig,
     pub backend: B,
     pub content_processor: C,
@@ -115,9 +115,10 @@ pub struct Context<B: Backend, C: ContentProcessor, R: Widget> {
     last_size: Option<Size>,
     buffers: [HashMap<Position, Content>; 2],
     front_buffer: usize,
+    _phantom: std::marker::PhantomData<CT>,
 }
 
-impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
+impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Widget> Context<CT, B, C, R> {
     /// Create a new context
     pub fn new(config: ContextConfig, setup_config: ContextSetupConfig, backend: B, content_processor: C, root: R) -> Self {
         Self {
@@ -136,6 +137,7 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
             front_buffer: 0,
             filler: Content::Clear,
             refresh_all: true,
+            _phantom: std::marker::PhantomData,
         }
     }
 
@@ -272,7 +274,14 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
                 continue;
             }
 
-            self.set(front_index, data.0, data.1);
+            let mut content = data.1;
+            let behind = self.buffers[front_index].get(&data.0).unwrap_or(&self.filler);
+
+            if let Some(Content::Styled(_, ref mut style)) = content {
+                *style = overlay_transparent(style, &Some(behind.clone()), Some(&self.filler));
+            }
+
+            self.set(front_index, data.0, content);
         }
 
         if size != self.last_size.unwrap_or(size) {
@@ -328,9 +337,9 @@ impl<B: Backend, C: ContentProcessor, R: Widget> Context<B, C, R> {
     #[inline(always)]
     fn print(&mut self, content: &Content, draw_count: &mut usize) -> Result<(), io::Error> {
         self.backend.print(match content {
-            Content::Clear => String::from(" "),
+            Content::Clear => CT::clear_output(),
             Content::Styled(character, style) => {
-                self.content_processor.stringify(*character, style)
+                self.content_processor.process(*character, style)
             },
         })?;
 
@@ -373,9 +382,11 @@ pub struct Canvas {
     /// Transform with modifications
     pub transform: Transform,
     /// Action queue
-    pub waiting: Vec<(Position, Option<Content>)>,
+    waiting: Vec<(Position, Option<Content>)>,
+    /// Index map
+    index_map: HashMap<Position, usize>,
     /// Index to start reading actions from when drawing a frame
-    pub start_index: usize,
+    start_index: usize,
     /// Transform without modifications
     transform_original: Transform,
 }
@@ -386,9 +397,33 @@ impl Canvas {
         return Self {
             transform,
             waiting: Vec::new(),
+            index_map: HashMap::new(),
             start_index: 0,
             transform_original: transform,
         };
+    }
+
+    #[inline(always)]
+    /// Set the start index and rebuild the index map
+    pub fn set_start_index(&mut self, index: usize) {
+        self.set_start_index_no_rebuild(index);
+        self.rebuild_index_map();
+    }
+
+    #[inline(always)]
+    /// Set the start index and rebuild the index map
+    pub fn set_start_index_no_rebuild(&mut self, index: usize) {
+        self.start_index = index;
+    }
+
+    #[inline(always)]
+    /// Rebuild index map
+    pub fn rebuild_index_map(&mut self) {
+        self.index_map = HashMap::new();
+
+        for i in self.start_index..self.waiting.len() {
+            self.index_map.insert(self.waiting[i].0, i);
+        }
     }
 
     #[inline(always)]
@@ -442,8 +477,20 @@ impl Canvas {
         }
 
         if position.row < self.transform.size.rows as i16 && position.col < self.transform.size.cols as i16 {
-            let data = (self.transform.position + position, content);
+            let mut data = (self.transform.position + position, content);
 
+            if let Some(ref mut content) = data.1 {
+                match content {
+                    Content::Styled(_, ref mut style) => {
+                        if let Some(b_index) = self.index_map.get(&data.0) {
+                            *style = overlay_transparent(style, &self.waiting[*b_index].1, None);
+                        }
+                    },
+                    Content::Clear => (),
+                };
+            }
+
+            self.index_map.insert(data.0, self.waiting.len());
             self.waiting.push(data);
         }
     }
@@ -500,6 +547,62 @@ impl Canvas {
             self.set(i.0, i.1);
         }
     }
+}
+
+#[inline(always)]
+fn overlay_transparent(front: &Style, back: &Option<Content>, filler: Option<&Content>) -> Style {
+    let mut style = front.clone();
+
+    macro_rules! style_apply {
+        ($fg_bg: ident, $opposite_fg_bg: ident, $pull_layer: expr, $back: ident) => {
+            if let Some(content) = $back {
+                match content {
+                    Content::Styled(_, b_style) => {
+                        style.$fg_bg = match $pull_layer {
+                            StylePullLayer::Foreground => b_style.fg,
+                            StylePullLayer::Background => b_style.bg,
+                            StylePullLayer::Same => b_style.$fg_bg,
+                            StylePullLayer::Any | StylePullLayer::AnyColor => {
+                                let color_only = $pull_layer == StylePullLayer::AnyColor;
+
+                                if (b_style.$fg_bg.is_final() && color_only == false)
+                                || (b_style.$fg_bg.is_color() && color_only) {
+                                    b_style.$fg_bg
+                                } else {
+                                    if (b_style.$opposite_fg_bg.is_final() && color_only == false)
+                                    || (b_style.$opposite_fg_bg.is_color() && color_only) {
+                                        b_style.$opposite_fg_bg
+                                    } else {
+                                        b_style.$fg_bg
+                                    }
+                                }
+                            },
+                        };
+                    },
+                    Content::Clear => style.$fg_bg = StyleGround::Clear,
+                };
+            }
+        };
+    }
+
+    macro_rules! apply {
+        ($fg_bg: ident, $opposite_fg_bg: ident) => {
+            if style.$fg_bg.is_final() == false {
+                if let StyleGround::Filler(pull_layer) = style.$fg_bg {
+                    style_apply!($fg_bg, $opposite_fg_bg, pull_layer, filler);
+                }
+
+                else if let StyleGround::Transparent(pull_layer) = style.$fg_bg {
+                    style_apply!($fg_bg, $opposite_fg_bg, pull_layer, back);
+                }
+            }
+        };
+    }
+
+    apply!(fg, bg);
+    apply!(bg, fg);
+
+    return style;
 }
 
 pub fn compute_refresh_area(

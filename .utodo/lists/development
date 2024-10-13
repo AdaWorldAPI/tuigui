@@ -1,7 +1,7 @@
 utodo = [
     2,
     0,
-    1,
+    0,
 ]
 
 [pending]
@@ -15,6 +15,7 @@ items = []
 
 [finished]
 items = [
+    "Transparency.",
     "Implement a better damage calculation algorithm? (Maybe?)",
     "Implement a damage system. (Only refresh what needs to be refreshed.)",
     "Add native color support. (Without external crates?)",

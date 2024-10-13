@@ -1,3 +1,24 @@
+pub mod content_processor_creation {
+    pub use crate::{
+        ContentProcessor,
+        Style,
+        StyleGround,
+        StylePullLayer,
+        Color,
+        AnsiColor,
+        Effect,
+    };
+}
+
+pub mod backend_creation {
+    pub use crate::{
+        Backend,
+        ClearType,
+        Size,
+        Position,
+    };
+}
+
 pub mod widget_creation {
     pub use crate::{
         Widget,
@@ -10,6 +31,8 @@ pub mod widget_creation {
         WidgetData,
         Content,
         Style,
+        StyleGround,
+        StylePullLayer,
         Color,
         AnsiColor,
     };
@@ -32,6 +55,8 @@ pub mod shader_creation {
         Position,
         Content,
         Style,
+        StyleGround,
+        StylePullLayer,
         Color,
         AnsiColor,
     };

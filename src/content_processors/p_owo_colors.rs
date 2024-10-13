@@ -1,6 +1,6 @@
 use owo_colors::OwoColorize;
 
-use crate::{ ContentProcessor, Style, Color, AnsiColor, Effect };
+use crate::preludes::content_processor_creation::*;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct OwoColorsContentProcessor {}
@@ -11,15 +11,15 @@ impl OwoColorsContentProcessor {
     }
 }
 
-impl ContentProcessor for OwoColorsContentProcessor {
-    fn stringify(&mut self, character: char, style: &Style) -> String {
+impl ContentProcessor<String> for OwoColorsContentProcessor {
+    fn process(&mut self, character: char, style: &Style) -> String {
         let mut result = format!("{}", character);
 
-        if let Some(color) = style.fg {
+        if let StyleGround::Color(color) = style.fg {
             owo_colorize(&mut result, color, true);
         }
 
-        if let Some(color) = style.bg {
+        if let StyleGround::Color(color) = style.bg {
             owo_colorize(&mut result, color, false);
         }
 
