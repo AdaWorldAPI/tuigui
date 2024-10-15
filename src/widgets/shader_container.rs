@@ -39,11 +39,11 @@ impl<S: Shader> Shaders<S> {
 fn apply<S: Shader>(
     shader: &mut S,
     canvas: &mut Canvas,
-    real_position: Position,
+    local_position: Position,
 ) {
     let shader_config = shader.config();
 
-    let local_position = real_position - canvas.transform.position;
+    let real_position = canvas.transform.position + local_position;
 
     let shader_position = match shader_config.real_position {
         true => real_position,
