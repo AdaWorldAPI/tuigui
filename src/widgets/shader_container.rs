@@ -1,5 +1,5 @@
 use crate::preludes::widget_creation::*;
-use crate::{ Shader, Content };
+use crate::Shader;
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum Shaders<S: Shader> {
@@ -9,41 +9,58 @@ pub enum Shaders<S: Shader> {
 
 impl<S: Shader> Shaders<S> {
     fn apply(&mut self, canvas: &mut Canvas) {
-        let old_len = canvas.waiting.len();
+        for col in 0..canvas.transform.size.cols {
+            for row in 0..canvas.transform.size.rows {
+                let position = Position::new(col as i16, row as i16);
 
-        for i in 0..canvas.waiting.len() {
-            let (position, content) = canvas.waiting[i].clone();
-
-            match self {
-                Self::Single(ref mut single) => {
-                    apply(single, canvas, position, &content);
-                },
-                Self::Many(many) => {
-                    for shader in many {
-                        shader.apply(canvas, position, &content);
-                    }
-                },
-            };
+                match self {
+                    Self::Single(ref mut single) => {
+                        apply(
+                            single,
+                            canvas,
+                            position,
+                        );
+                    },
+                    Self::Many(many) => {
+                        for shader in many {
+                            apply(
+                                shader,
+                                canvas,
+                                position,
+                            );
+                        }
+                    },
+                };
+            }
         }
-
-        canvas.set_start_index(old_len);
     }
 }
 
-fn apply<S: Shader>(shader: &mut S, canvas: &mut Canvas, position: Position, content: &Option<Content>) {
+fn apply<S: Shader>(
+    shader: &mut S,
+    canvas: &mut Canvas,
+    real_position: Position,
+) {
     let shader_config = shader.config();
 
-    let pos: Position;
+    let local_position = real_position - canvas.transform.position;
 
-    if shader_config.real_position {
-        pos = position;
-    } else {
-        pos = position - canvas.transform.position;
+    let shader_position = match shader_config.real_position {
+        true => real_position,
+        false => local_position,
+    };
+
+    if shader_config.whole_area == false {
+        if canvas.changed_at(local_position) == false {
+            return;
+        }
     }
 
-    let result = shader.apply(canvas, pos, content);
+    let content = canvas.get(local_position);
 
-    canvas.waiting.push((position, result));
+    let result = shader.apply(canvas, shader_position, content);
+
+    canvas.set(local_position, result);
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]

@@ -23,12 +23,7 @@ impl<W: Widget> Widget for Layers<W> {
         }
 
         for widget in self.roots.iter_mut() {
-            let mut inner = Canvas::new(Transform::new(
-                Position::zero(),
-                canvas.transform.size,
-            ));
-            widget.draw(&mut inner);
-            canvas.consume(inner);
+            widget.draw(canvas);
         }
     }
 

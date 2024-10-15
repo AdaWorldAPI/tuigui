@@ -111,14 +111,12 @@ impl<W: Widget> Widget for AnchorContainer<W> {
             AnchorContainerWidgetSize::Max => child_info.size_info.get_max(),
         };
 
-        let mut inner = Canvas::new(Transform::new(
+        let mut inner = canvas.new_child(Transform::new(
             self.anchor.get_position(canvas.transform.size, size),
             size,
         ));
 
         self.widget.draw(&mut inner);
-
-        canvas.consume(inner);
     }
 
     fn widget_info(&self) -> WidgetInfo {

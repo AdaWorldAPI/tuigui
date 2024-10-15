@@ -52,14 +52,12 @@ impl<W: Widget> Widget for MarginContainer<W> {
             size = canvas.transform.size - subtract;
         }
 
-        let mut inner = Canvas::new(Transform::new(
+        let mut inner = canvas.new_child(Transform::new(
             Position::new(self.left as i16, self.top as i16),
             size,
         ));
 
         self.widget.draw(&mut inner);
-
-        canvas.consume(inner);
     }
 
     fn widget_info(&self) -> WidgetInfo {

@@ -113,7 +113,7 @@ pub struct Context<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcess
     has_drawn_before: bool,
     last_draw: Option<std::time::Instant>,
     last_size: Option<Size>,
-    buffers: [HashMap<Position, Content>; 2],
+    buffers: [Buffer; 2],
     front_buffer: usize,
     _phantom: std::marker::PhantomData<CT>,
 }
@@ -131,8 +131,8 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
             last_draw: None,
             last_size: None,
             buffers: [
-                HashMap::new(),
-                HashMap::new(),
+                Buffer::new(),
+                Buffer::new(),
             ],
             front_buffer: 0,
             filler: Content::Clear,
@@ -250,7 +250,7 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
         let back_index = self.back_buffer_index();
 
         if self.config.clear_buffer {
-            self.buffers[front_index] = HashMap::new();
+            self.buffers[front_index].clear();
         }
 
         let offset = match self.config.relative_printing {
@@ -263,26 +263,19 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
             None => self.backend.terminal_size()?,
         } - Size::new(offset.col as u16, offset.row as u16);
 
-        let mut canvas = Canvas::new(Transform::new(Position::new(0, 0), size));
+        let mut canvas = Canvas::new(
+            Transform::new(
+                Position::zero(),
+                size,
+            ),
+            0,
+            &mut self.buffers[front_index],
+            self.filler.clone(),
+        );
 
         canvas.transform.size = self.root.widget_info().size_info.correct_size(canvas.transform.size);
 
         self.root.draw(&mut canvas);
-
-        for (i, data) in canvas.waiting.into_iter().enumerate() {
-            if i < canvas.start_index {
-                continue;
-            }
-
-            let mut content = data.1;
-            let behind = self.buffers[front_index].get(&data.0).unwrap_or(&self.filler);
-
-            if let Some(Content::Styled(_, ref mut style)) = content {
-                *style = overlay_transparent(style, &Some(behind.clone()), Some(&self.filler));
-            }
-
-            self.set(front_index, data.0, content);
-        }
 
         if size != self.last_size.unwrap_or(size) {
             self.refresh_all = true;
@@ -293,8 +286,8 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
                 let position = Position::new(col as i16, row as i16);
                 let draw_position = position + offset;
 
-                let back_content = self.buffers[back_index].get(&position);
-                let front_content = self.buffers[front_index].get(&position);
+                let back_content = self.buffers[back_index].get(position);
+                let front_content = self.buffers[front_index].get(position);
 
                 let should_draw: bool = self.refresh_all
                     || self.config.damaged_only == false
@@ -303,7 +296,7 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
                 if should_draw {
                     self.backend.set_cursor_pos(draw_position)?;
 
-                    let content: Content = match self.buffers[front_index].get(&position) {
+                    let content: Content = match self.buffers[front_index].get(position) {
                         Some(s) => s.clone(),
                         None => self.filler.clone(),
                     };
@@ -364,13 +357,36 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
     pub fn get_filler(&self) -> &Content {
         return &self.filler;
     }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+struct Buffer {
+    map: HashMap<Position, Content>,
+}
+
+impl Buffer {
+    pub fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+        }
+    }
 
     #[inline(always)]
-    fn set(&mut self, buffer_index: usize, position: Position, content: Option<Content>) {
+    pub fn set(&mut self, position: Position, content: Option<Content>) {
         match content {
-            Some(s) => self.buffers[buffer_index].insert(position, s),
-            None => self.buffers[buffer_index].remove(&position),
+            Some(s) => self.map.insert(position, s),
+            None => self.map.remove(&position),
         };
+    }
+
+    #[inline(always)]
+    pub fn get(&self, position: Position) -> Option<&Content> {
+        return self.map.get(&position);
+    }
+
+    #[inline(always)]
+    pub fn clear(&mut self) {
+        self.map = HashMap::new(); // This is faster than .clear() for some reason.
     }
 }
 
@@ -381,49 +397,57 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
 pub struct Canvas {
     /// Transform with modifications
     pub transform: Transform,
-    /// Action queue
-    waiting: Vec<(Position, Option<Content>)>,
-    /// Index map
-    index_map: HashMap<Position, usize>,
-    /// Index to start reading actions from when drawing a frame
-    start_index: usize,
+    /// Pointer to the buffer
+    buffer_pointer: *mut Buffer,
+    /// All the positions of the content that were set by this canvas
+    set_by_canvas: HashMap<Position, ()>,
     /// Transform without modifications
     transform_original: Transform,
+    /// Canvas hierarchy depth (0 == root)
+    depth: u32,
+    /// Filler content
+    filler: Content,
 }
 
 impl Canvas {
     /// Create a new canvas
-    pub fn new(transform: Transform) -> Self {
+    fn new(
+        transform: Transform,
+        depth: u32,
+        buffer_pointer: *mut Buffer,
+        filler: Content,
+    ) -> Self {
         return Self {
             transform,
-            waiting: Vec::new(),
-            index_map: HashMap::new(),
-            start_index: 0,
+            buffer_pointer,
+            set_by_canvas: HashMap::new(),
             transform_original: transform,
+            depth,
+            filler,
         };
     }
 
     #[inline(always)]
-    /// Set the start index and rebuild the index map
-    pub fn set_start_index(&mut self, index: usize) {
-        self.set_start_index_no_rebuild(index);
-        self.rebuild_index_map();
+    /// Create new child canvas
+    pub fn new_child(&self, transform: Transform) -> Self {
+        return Self::new(
+            transform.offset_by(self.transform.position),
+            self.depth + 1,
+            self.buffer_pointer,
+            self.filler.clone(),
+        );
     }
 
     #[inline(always)]
-    /// Set the start index and rebuild the index map
-    pub fn set_start_index_no_rebuild(&mut self, index: usize) {
-        self.start_index = index;
+    /// Get canvas hierarchy depth (root == 0)
+    pub fn depth(&self) -> u32 {
+        return self.depth;
     }
 
     #[inline(always)]
-    /// Rebuild index map
-    pub fn rebuild_index_map(&mut self) {
-        self.index_map = HashMap::new();
-
-        for i in self.start_index..self.waiting.len() {
-            self.index_map.insert(self.waiting[i].0, i);
-        }
+    /// Returns 'true' if the canvas is the root canvas (hierarchy depth of 0)
+    pub fn is_root(&self) -> bool {
+        return self.depth == 0;
     }
 
     #[inline(always)]
@@ -470,87 +494,51 @@ impl Canvas {
     }
 
     #[inline(always)]
-    /// Set content at a certain position
-    pub fn set(&mut self, position: Position, content: Option<Content>) {
-        if position.row < 0 || position.col < 0 {
-            return;
-        }
-
-        if position.row < self.transform.size.rows as i16 && position.col < self.transform.size.cols as i16 {
-            let mut data = (self.transform.position + position, content);
-
-            if let Some(ref mut content) = data.1 {
-                match content {
-                    Content::Styled(_, ref mut style) => {
-                        if let Some(b_index) = self.index_map.get(&data.0) {
-                            *style = overlay_transparent(style, &self.waiting[*b_index].1, None);
-                        }
-                    },
-                    Content::Clear => (),
-                };
-            }
-
-            self.index_map.insert(data.0, self.waiting.len());
-            self.waiting.push(data);
-        }
+    /// Returns 'true' if the content at that position relative
+    /// to the canvas has been changed by the canvas
+    pub fn changed_at(&self, position: Position) -> bool {
+        return !(self.set_by_canvas.get(&position) == None);
     }
 
     #[inline(always)]
-    /// Consume an inner canvas, this is used for widgets that draw child
-    /// widgets
-    ///
-    /// # Examples:
-    /// ```rust
-    /// use tuigui::preludes::widget_creation::*;
-    ///
-    /// // All this widget does is draw a line of '@'s over its child
-    /// struct MyContainerWidget<W: Widget> {
-    ///     pub child: W,
-    ///     widget_data: WidgetData,
-    /// }
-    ///
-    /// impl<W: Widget> MyContainerWidget<W> {
-    ///     pub fn new(child: W) -> Self {
-    ///         Self {
-    ///             child,
-    ///             widget_data: WidgetData::new(),
-    ///         }
-    ///     }
-    /// }
-    ///
-    /// impl<W: Widget> Widget for MyContainerWidget<W> {
-    ///     fn draw(&mut self, canvas: &mut Canvas) {
-    ///         let mut inner = Canvas::new(Transform::new(
-    ///             canvas.transform.position + Position::new(0, 1), // Down 1 row.
-    ///             canvas.transform.size - Size::new(0, 1), // Smaller by 1 row.
-    ///         ));
-    ///
-    ///         self.child.draw(&mut inner);
-    ///
-    ///         // Absorb everything done in the child widget's canvas.
-    ///         // Not doing this means that the child widget's drawings
-    ///         // are just discarded. (How DARE you waste a child's work!)
-    ///         canvas.consume(inner);
-    ///     }
-    ///
-    ///     fn widget_info(&self) -> WidgetInfo {
-    ///         return self.child.widget_info(); // I'm being lazy.
-    ///     }
-    ///
-    ///     fn widget_data(&mut self) -> &mut WidgetData {
-    ///         return &mut self.widget_data;
-    ///     }
-    /// }
-    /// ```
-    pub fn consume(&mut self, inner_canvas: Self) {
-        for i in inner_canvas.waiting {
-            self.set(i.0, i.1);
+    /// Get content at a specified position on the canvas
+    pub fn get(&self, position: Position) -> Option<&Content> {
+        if self.transform.zero_position().contains_point(position) == false {
+            return None;
         }
+
+        let real_position = self.transform.position + position;
+
+        let buffer = unsafe { &*self.buffer_pointer };
+
+        return buffer.get(real_position);
+    }
+
+    #[inline(always)]
+    /// Set content at a specified position on the canvas
+    pub fn set(&mut self, position: Position, content: Option<Content>) {
+        if self.transform.zero_position().contains_point(position) == false {
+            return;
+        }
+
+        let real_position = self.transform.position + position;
+        let mut content = content;
+
+        let buffer = unsafe { &mut *self.buffer_pointer };
+
+        if let Some(Content::Styled(_, ref mut style)) = content {
+            let behind_content = buffer.get(real_position).unwrap_or(&self.filler);
+
+            *style = overlay_transparent(style, Some(behind_content), Some(&self.filler));
+        }
+
+        buffer.set(real_position, content);
+        self.set_by_canvas.insert(position, ());
     }
 }
 
 #[inline(always)]
-fn overlay_transparent(front: &Style, back: &Option<Content>, filler: Option<&Content>) -> Style {
+fn overlay_transparent(front: &Style, back: Option<&Content>, filler: Option<&Content>) -> Style {
     let mut style = front.clone();
 
     macro_rules! style_apply {
@@ -639,10 +627,24 @@ impl Transform {
         }
     }
 
+    #[inline(always)]
     pub fn zero() -> Self {
         Self::new(Position::zero(), Size::zero())
     }
 
+    #[inline(always)]
+    /// Return a copy of the transform with the position set to (0, 0)
+    pub fn zero_position(&self) -> Self {
+        return Self::new(Position::zero(), self.size);
+    }
+
+    #[inline(always)]
+    /// Return a copy of the transform with the position offset by the specified position
+    pub fn offset_by(&self, offset: Position) -> Self {
+        return Self::new(self.position + offset, self.size);
+    }
+
+    #[inline(always)]
     /// Returns 'true' if the given position lies somewhere inside the transform as an area
     ///
     /// # Examples:
@@ -675,6 +677,7 @@ impl Transform {
         return false;
     }
 
+    #[inline(always)]
     /// Same as combining for total area, but treating the position
     /// as a transform of size (1, 1)
     ///
@@ -693,6 +696,7 @@ impl Transform {
         return self.combined_area(Self::new(position, Size::new(1, 1)));
     }
 
+    #[inline(always)]
     /// Return the total rectangular area of 2 transforms
     ///
     /// # Examples:
@@ -790,6 +794,7 @@ impl Size {
         }
     }
 
+    #[inline(always)]
     pub fn zero() -> Self {
         Self::new(0, 0)
     }
@@ -810,6 +815,7 @@ impl Position {
         }
     }
 
+    #[inline(always)]
     pub fn zero() -> Self {
         Self::new(0, 0)
     }

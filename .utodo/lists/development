@@ -5,10 +5,7 @@ utodo = [
 ]
 
 [pending]
-items = [
-    "Better box container. (Better widget distribution.)",
-    "Implement a faster solution for consuming a canvas.",
-]
+items = ["Better box container. (Better widget distribution.)"]
 
 [progress]
 items = []

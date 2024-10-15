@@ -27,7 +27,7 @@ impl<W: Widget> BoxContainer<W> {
 }
 
 impl<W: Widget> Widget for BoxContainer<W> {
-    fn draw(&mut self, canvas: &mut crate::Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas) {
         if canvas.is_visible() == false {
             return;
         }
@@ -63,7 +63,7 @@ impl<W: Widget> Widget for BoxContainer<W> {
                 Orientation::Vertical => size.rows as i16,
             };
 
-            let mut inner_canvas = Canvas::new(Transform::new(
+            let mut inner_canvas = canvas.new_child(Transform::new(
                 position,
                 size,
             ));
@@ -83,8 +83,6 @@ impl<W: Widget> Widget for BoxContainer<W> {
             }
 
             widget.draw(&mut inner_canvas);
-
-            canvas.consume(inner_canvas);
         }
     }
 
