@@ -1,11 +1,11 @@
 use std::io::{ self, Write };
-use crossterm::{ QueueableCommand, terminal, cursor };
+use crossterm::{ QueueableCommand, terminal, cursor, event };
 
 use crate::preludes::backend_creation::*;
 
 /// CrossTerm Backend
 pub struct CrosstermBackend {
-    stdout: io::Stdout,
+    pub stdout: io::Stdout,
 }
 
 impl CrosstermBackend {
@@ -35,9 +35,9 @@ impl Backend<String> for CrosstermBackend {
 
     fn alt_screen(&mut self, enable: bool) -> Result<(), io::Error> {
         match enable {
-            true => self.stdout.queue(terminal::EnterAlternateScreen)?,
-            false => self.stdout.queue(terminal::LeaveAlternateScreen)?,
-        };
+            true => self.stdout.queue(terminal::EnterAlternateScreen),
+            false => self.stdout.queue(terminal::LeaveAlternateScreen),
+        }?;
 
         Ok(())
     }
@@ -47,6 +47,15 @@ impl Backend<String> for CrosstermBackend {
             true => terminal::enable_raw_mode()?,
             false => terminal::disable_raw_mode()?,
         };
+
+        Ok(())
+    }
+
+    fn capture_mouse(&mut self, enable: bool) -> Result<(), io::Error> {
+        match enable {
+            true => self.stdout.queue(event::EnableMouseCapture),
+            false => self.stdout.queue(event::DisableMouseCapture),
+        }?;
 
         Ok(())
     }

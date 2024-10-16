@@ -37,7 +37,7 @@ impl<W: Widget> MarginContainer<W> {
 }
 
 impl<W: Widget> Widget for MarginContainer<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         if canvas.is_visible() == false {
             return;
         }
@@ -57,7 +57,7 @@ impl<W: Widget> Widget for MarginContainer<W> {
             size,
         ));
 
-        self.widget.draw(&mut inner);
+        self.widget.draw(&mut inner, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

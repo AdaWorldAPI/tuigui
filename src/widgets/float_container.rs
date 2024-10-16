@@ -19,12 +19,12 @@ impl<W: Widget> FloatContainer<W> {
 }
 
 impl<W: Widget> Widget for FloatContainer<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         let mut inner = canvas.new_child(self.widget_transform);
 
         inner.transform.size = self.widget.widget_info().size_info.correct_size(inner.transform.size);
 
-        self.widget.draw(&mut inner);
+        self.widget.draw(&mut inner, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

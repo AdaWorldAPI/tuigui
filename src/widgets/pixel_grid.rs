@@ -88,7 +88,7 @@ impl PixelGrid {
 }
 
 impl Widget for PixelGrid {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, _state_frame: &EventStateFrame) {
         let scale_col: f64 = match self.scale_cols {
             0 => 1.0,
             _ => self.scale_cols as f64,

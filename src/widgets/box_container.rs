@@ -27,7 +27,7 @@ impl<W: Widget> BoxContainer<W> {
 }
 
 impl<W: Widget> Widget for BoxContainer<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         if canvas.is_visible() == false {
             return;
         }
@@ -82,7 +82,7 @@ impl<W: Widget> Widget for BoxContainer<W> {
                 inner_canvas.transform.size = widget_info.size_info.correct_size(inner_canvas.transform.size);
             }
 
-            widget.draw(&mut inner_canvas);
+            widget.draw(&mut inner_canvas, state_frame);
         }
     }
 

@@ -1,14 +1,11 @@
-use crate::{
-    Canvas,
-    Size,
-};
+use crate::preludes::widget_creation::*;
 
 /// All widgets implement this trait.
 /// You can also create your own widgets by
 /// implementing this trait yourself!
 pub trait Widget {
     /// Logic for drawing to a canvas
-    fn draw(&mut self, canvas: &mut Canvas);
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame);
 
     /// Information about the widget, such as the size information like,
     /// does your widget require a fixed size? Or is it dynamic with a

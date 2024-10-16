@@ -28,13 +28,13 @@ impl<W: Widget> GrowContainer<W> {
 }
 
 impl<W: Widget> Widget for GrowContainer<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         let widget_size = self.widget.widget_info().size_info.get_min();
         self.min_size = Size::new(
             self.min_size.cols.max(widget_size.cols),
             self.min_size.rows.max(widget_size.rows),
         );
-        self.widget.draw(canvas);
+        self.widget.draw(canvas, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

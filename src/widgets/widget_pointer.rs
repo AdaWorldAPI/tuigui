@@ -65,8 +65,8 @@ impl<W: Widget> WidgetPointer<W> {
 }
 
 impl<W: Widget> Widget for WidgetPointer<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
-        self.pointer.lock().unwrap().draw(canvas);
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
+        self.pointer.lock().unwrap().draw(canvas, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

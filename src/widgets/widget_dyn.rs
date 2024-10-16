@@ -17,8 +17,8 @@ impl WidgetDyn {
 }
 
 impl Widget for WidgetDyn {
-    fn draw(&mut self, canvas: &mut Canvas) {
-        self.widget.draw(canvas);
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
+        self.widget.draw(canvas, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

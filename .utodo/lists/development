@@ -5,13 +5,20 @@ utodo = [
 ]
 
 [pending]
-items = ["Better box container. (Better widget distribution.)"]
+items = [
+    "Layers blocking state frames to behind widgets.",
+    "Better box container. (Better widget distribution.)",
+    "Better widgets.",
+]
 
 [progress]
 items = []
 
 [finished]
 items = [
+    "Paste event.",
+    "Focus event.",
+    "Mouse support.",
     "Transparency.",
     "Implement a better damage calculation algorithm? (Maybe?)",
     "Implement a damage system. (Only refresh what needs to be refreshed.)",

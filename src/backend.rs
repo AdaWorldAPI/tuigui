@@ -39,6 +39,9 @@ pub trait Backend<T> {
     /// Enable/disable raw mode
     fn raw_mode(&mut self, enable: bool) -> Result<(), io::Error>;
 
+    /// Enable/disable mouse capture
+    fn capture_mouse(&mut self, enable: bool) -> Result<(), io::Error>;
+
     /// Clear parts of or the entire terminal
     fn clear(&mut self, clear_type: ClearType) -> Result<(), io::Error>;
 

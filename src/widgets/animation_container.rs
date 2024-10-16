@@ -89,7 +89,7 @@ impl<W: Widget, A: crate::Animation> AnimationContainer<W, A> {
 }
 
 impl<W: Widget, A: crate::Animation> Widget for AnimationContainer<W, A> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         let is_playing = self.is_playing();
         let is_done = self.has_finished();
 
@@ -141,7 +141,7 @@ impl<W: Widget, A: crate::Animation> Widget for AnimationContainer<W, A> {
             canvas.transform = static_rest;
         }
 
-        self.widget.draw(canvas);
+        self.widget.draw(canvas, state_frame);
     }
 
     fn widget_info(&self) -> WidgetInfo {

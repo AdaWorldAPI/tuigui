@@ -17,13 +17,13 @@ impl<W: Widget> Layers<W> {
 }
 
 impl<W: Widget> Widget for Layers<W> {
-    fn draw(&mut self, canvas: &mut Canvas) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
         if canvas.is_visible() == false {
             return;
         }
 
         for widget in self.roots.iter_mut() {
-            widget.draw(canvas);
+            widget.draw(canvas, state_frame);
         }
     }
 

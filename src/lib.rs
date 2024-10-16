@@ -21,6 +21,7 @@ pub mod content_processors;
 pub mod widgets;
 pub mod animations;
 pub mod shaders;
+pub mod event;
 
 use std::io;
 
@@ -52,6 +53,8 @@ pub struct ContextConfig {
     /// Use damaged area calculation to limit how much of the terminal is re-drawn
     /// (only re-draw what actually changed) (recommended to always keep this set to 'true')
     pub damaged_only: bool,
+    /// Clear any pasted text from the event state after a draw call
+    pub clear_paste: bool,
 }
 
 impl Default for ContextConfig {
@@ -62,6 +65,7 @@ impl Default for ContextConfig {
             custom_size: None,
             relative_printing: false,
             damaged_only: true,
+            clear_paste: true,
         }
     }
 }
@@ -76,6 +80,8 @@ pub struct ContextSetupConfig {
     pub alt_screen: bool,
     /// Hide the cursor
     pub hide_cursor: bool,
+    /// Capture the mouse
+    pub capture_mouse: bool,
 }
 
 impl Default for ContextSetupConfig {
@@ -84,6 +90,7 @@ impl Default for ContextSetupConfig {
             raw_mode: true,
             alt_screen: true,
             hide_cursor: true,
+            capture_mouse: false,
         }
     }
 }
@@ -107,6 +114,8 @@ pub struct Context<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcess
     pub backend: B,
     pub content_processor: C,
     pub root: R,
+    pub event_state: event::EventState,
+    last_event_state: Option<event::EventState>,
     filler: Content,
     refresh_all: bool,
     setup_config: ContextSetupConfig,
@@ -137,6 +146,8 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
             front_buffer: 0,
             filler: Content::Clear,
             refresh_all: true,
+            event_state: event::EventState::new(),
+            last_event_state: None,
             _phantom: std::marker::PhantomData,
         }
     }
@@ -160,6 +171,10 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
     }
 
     fn set_state(&mut self, enable: bool) -> Result<(), io::Error> {
+        if self.setup_config.capture_mouse {
+            self.backend.capture_mouse(enable)?;
+        }
+
         if self.setup_config.alt_screen {
             self.backend.alt_screen(enable)?;
         }
@@ -275,7 +290,7 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
 
         canvas.transform.size = self.root.widget_info().size_info.correct_size(canvas.transform.size);
 
-        self.root.draw(&mut canvas);
+        self.root.draw(&mut canvas, &self.event_state_frame());
 
         if size != self.last_size.unwrap_or(size) {
             self.refresh_all = true;
@@ -313,9 +328,14 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
         // Set all the prev stuff.
         self.last_draw = Some(std::time::Instant::now());
         self.last_size = Some(size);
+        self.last_event_state = Some(self.event_state.clone());
 
         // Untick stuff.
         self.refresh_all = false;
+
+        if self.config.clear_paste {
+            self.event_state.terminal.paste = None;
+        }
 
         // Very last stuff.
         self.has_drawn_before = true;
@@ -325,6 +345,16 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
             count: draw_count,
             drawn_buffer: front_index,
         }))
+    }
+
+    #[inline(always)]
+    pub fn event_state_frame(&self) -> event::EventStateFrame {
+        return self.event_state.calculate_frame(self.last_event_state.clone().unwrap_or(self.event_state.clone()));
+    }
+
+    #[inline(always)]
+    pub fn get_last_event_state(&self) -> Option<event::EventState> {
+        return self.last_event_state.clone();
     }
 
     #[inline(always)]
