@@ -88,6 +88,18 @@ impl Backend<String> for CrosstermBackend {
         Ok(())
     }
 
+    fn begin_sync_update(&mut self) -> Result<(), io::Error> {
+        self.stdout.queue(terminal::BeginSynchronizedUpdate)?;
+
+        Ok(())
+    }
+
+    fn end_sync_update(&mut self) -> Result<(), io::Error> {
+        self.stdout.queue(terminal::EndSynchronizedUpdate)?;
+
+        Ok(())
+    }
+
     fn print(&mut self, content: String) -> Result<(), io::Error> {
         write!(self.stdout, "{}", content)?;
 

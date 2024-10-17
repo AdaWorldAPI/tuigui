@@ -55,6 +55,8 @@ pub struct ContextConfig {
     pub damaged_only: bool,
     /// Clear any pasted text from the event state after a draw call
     pub clear_paste: bool,
+    /// Allow screen tearing (why would you do this!?)
+    pub allow_screen_tearing: bool,
 }
 
 impl Default for ContextConfig {
@@ -66,6 +68,7 @@ impl Default for ContextConfig {
             relative_printing: false,
             damaged_only: true,
             clear_paste: true,
+            allow_screen_tearing: false,
         }
     }
 }
@@ -296,6 +299,10 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
             self.refresh_all = true;
         }
 
+        if self.config.allow_screen_tearing == false {
+            self.backend.begin_sync_update()?;
+        }
+
         for row in 0..size.rows {
             for col in 0..size.cols {
                 let position = Position::new(col as i16, row as i16);
@@ -319,6 +326,10 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
                     self.print(&content, &mut draw_count)?;
                 }
             }
+        }
+
+        if self.config.allow_screen_tearing == false {
+            self.backend.end_sync_update()?;
         }
 
         self.backend.set_cursor_pos(offset)?;

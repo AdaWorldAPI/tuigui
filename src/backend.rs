@@ -48,6 +48,12 @@ pub trait Backend<T> {
     /// Show/hide the cursor
     fn show_cursor(&mut self, enable: bool) -> Result<(), io::Error>;
 
+    /// Begin synchronized update
+    fn begin_sync_update(&mut self) -> Result<(), io::Error>;
+
+    /// End synchronized update
+    fn end_sync_update(&mut self) -> Result<(), io::Error>;
+
     /// Print to the screen
     fn print(&mut self, print: T) -> Result<(), io::Error>;
 
