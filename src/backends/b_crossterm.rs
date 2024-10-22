@@ -1,9 +1,57 @@
+pub use crossterm;
+
 use std::io::{ self, Write };
 use crossterm::{ QueueableCommand, terminal, cursor, event };
 
 use crate::preludes::backend_creation::*;
 
-/// CrossTerm Backend
+/// Helper function for polling terminal events
+pub fn crossterm_poll_events(
+    timeout: std::time::Duration,
+    event_state: &mut crate::event::EventState,
+    mut key_function: impl FnMut(
+        crossterm::event::KeyEvent,
+    ) -> Result<(), io::Error>,
+) -> Result<(), io::Error> {
+    if crossterm::event::poll(timeout)? {
+        match crossterm::event::read()? {
+            crossterm::event::Event::Mouse(mouse_event) => {
+                match mouse_event.kind {
+                    crossterm::event::MouseEventKind::Up(button) => {
+                        match button {
+                            crossterm::event::MouseButton::Left => event_state.mouse.buttons.left = false,
+                            crossterm::event::MouseButton::Middle => event_state.mouse.buttons.middle = false,
+                            crossterm::event::MouseButton::Right => event_state.mouse.buttons.right = false,
+                        };
+                    },
+                    crossterm::event::MouseEventKind::Down(button) => {
+                        match button {
+                            crossterm::event::MouseButton::Left => event_state.mouse.buttons.left = true,
+                            crossterm::event::MouseButton::Middle => event_state.mouse.buttons.middle = true,
+                            crossterm::event::MouseButton::Right => event_state.mouse.buttons.right = true,
+                        };
+                    },
+                    crossterm::event::MouseEventKind::ScrollUp => event_state.mouse.scroll.go_up(1),
+                    crossterm::event::MouseEventKind::ScrollDown => event_state.mouse.scroll.go_down(1),
+                    crossterm::event::MouseEventKind::ScrollLeft => event_state.mouse.scroll.go_left(1),
+                    crossterm::event::MouseEventKind::ScrollRight => event_state.mouse.scroll.go_right(1),
+                    _ => (),
+                };
+
+                event_state.mouse.position = Position::new(mouse_event.column as i16, mouse_event.row as i16);
+            },
+            crossterm::event::Event::Key(key_event) => key_function(key_event)?,
+            crossterm::event::Event::FocusGained => event_state.terminal.focused = true,
+            crossterm::event::Event::FocusLost => event_state.terminal.focused = false,
+            crossterm::event::Event::Paste(paste) => event_state.terminal.paste = Some(std::rc::Rc::new(paste)),
+            _ => (),
+        };
+    }
+
+    Ok(())
+}
+
+/// Crossterm Backend
 pub struct CrosstermBackend {
     pub stdout: io::Stdout,
 }
