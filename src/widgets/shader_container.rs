@@ -82,7 +82,7 @@ impl<W: Widget, S: Shader> ShaderContainer<W, S> {
 }
 
 impl<W: Widget, S: Shader> Widget for ShaderContainer<W, S> {
-    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: Option<&EventStateFrame>) {
         self.widget.draw(canvas, state_frame);
         self.shaders.apply(canvas);
     }

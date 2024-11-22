@@ -17,9 +17,9 @@ use crate::preludes::widget_creation::*;
 ///     // Let's say I wanna change this label's text
 ///     // after passing it to another widget which doesn't
 ///     // let me directly access this label widget.
-///     let my_label = widgets::Label::new(
+///     let my_label = widgets::label::Label::new(
 ///         "foobar",
-///         widgets::LabelStyle::Single(Style::new()),
+///         widgets::label::LabelStyle::Single(Style::new()),
 ///         false,
 ///     );
 ///
@@ -29,15 +29,15 @@ use crate::preludes::widget_creation::*;
 ///     // The reason there is a dedicated WidgetPointer type is
 ///     // because it implements the tuigui::Widget trait, thus it
 ///     // can be used as a normal wrapper widget around our real widget.
-///     let my_label_ptr = widgets::WidgetPointer::new(my_label);
+///     let my_label_ptr = widgets::widget_pointer::WidgetPointer::new(my_label);
 ///
 ///     // This is a perfect example, since BoxContainer uses
 ///     // Vec<Box<dyn tuigui::Widget>> under the hood to store
 ///     // its widgets. This is a problem when you want to access
 ///     // your widget, since it is stored in a vector that uses
 ///     // dynamic dispatch.
-///     let box_container = widgets::BoxContainer::new(
-///         widgets::Orientation::Vertical,
+///     let box_container = widgets::box_container::BoxContainer::new(
+///         widgets::box_container::Orientation::Vertical,
 ///         vec![
 ///             my_label_ptr.clone(),
 ///         ],
@@ -65,7 +65,7 @@ impl<W: Widget> WidgetPointer<W> {
 }
 
 impl<W: Widget> Widget for WidgetPointer<W> {
-    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: Option<&EventStateFrame>) {
         self.pointer.lock().unwrap().draw(canvas, state_frame);
     }
 

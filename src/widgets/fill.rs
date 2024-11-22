@@ -18,7 +18,7 @@ impl FillArea {
 }
 
 impl Widget for FillArea {
-    fn draw(&mut self, canvas: &mut Canvas, _state_frame: &EventStateFrame) {
+    fn draw(&mut self, canvas: &mut Canvas, _state_frame: Option<&EventStateFrame>) {
         for row in 0..canvas.transform.size.rows {
             for col in 0..canvas.transform.size.cols {
                 canvas.set(Position::new(col as i16, row as i16), self.content.clone());

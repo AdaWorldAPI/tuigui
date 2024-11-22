@@ -27,7 +27,7 @@ impl<W: Widget> BoxContainer<W> {
 }
 
 impl<W: Widget> Widget for BoxContainer<W> {
-    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame) {
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: Option<&EventStateFrame>) {
         if canvas.is_visible() == false {
             return;
         }

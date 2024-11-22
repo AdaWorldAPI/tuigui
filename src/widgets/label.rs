@@ -62,7 +62,7 @@ impl Label {
 }
 
 impl Widget for Label {
-    fn draw(&mut self, canvas: &mut Canvas, _state_frame: &EventStateFrame) {
+    fn draw(&mut self, canvas: &mut Canvas, _state_frame: Option<&EventStateFrame>) {
         for (i_line, line) in self.label.trim().lines().enumerate() {
             for (i, c) in line.chars().enumerate() {
                 canvas.set(Position::new(i as i16, i_line as i16), Some(Content::Styled(c, match self.style {

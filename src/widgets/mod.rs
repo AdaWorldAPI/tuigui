@@ -1,20 +1,13 @@
-macro_rules! include {
-    ($module: ident) => {
-        mod $module;
-        pub use $module::*;
-    };
-}
-
-include!(box_container);
-include!(margin_container);
-include!(anchor_container);
-include!(animation_container);
-include!(shader_container);
-include!(float_container);
-include!(grow_container);
-include!(layers);
-include!(label);
-include!(widget_pointer);
-include!(widget_dyn);
-include!(fill);
-include!(pixel_grid);
+pub mod box_container;
+pub mod margin_container;
+pub mod anchor_container;
+pub mod animation_container;
+pub mod shader_container;
+pub mod float_container;
+pub mod grow_container;
+pub mod layers;
+pub mod label;
+pub mod widget_pointer;
+pub mod widget_dyn;
+pub mod fill;
+pub mod pixel_grid;

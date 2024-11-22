@@ -5,7 +5,7 @@ use crate::preludes::widget_creation::*;
 /// implementing this trait yourself!
 pub trait Widget {
     /// Logic for drawing to a canvas
-    fn draw(&mut self, canvas: &mut Canvas, state_frame: &EventStateFrame);
+    fn draw(&mut self, canvas: &mut Canvas, state_frame: Option<&EventStateFrame>);
 
     /// Information about the widget, such as the size information like,
     /// does your widget require a fixed size? Or is it dynamic with a
@@ -96,7 +96,7 @@ impl WidgetSizeInfo {
     }
 
     /// Correct a size, this is used for things like correcting
-    /// a canvas in the parent widget. If the child's canvas is too
+    /// a canvas in a parent container widget. If the child's canvas is too
     /// small or too big, this function will correct the size according
     /// to the method owner's widget size information
     pub fn correct_size(&self, size: Size) -> Size {

@@ -293,7 +293,7 @@ impl<CT: ContentProcessorOutput, B: Backend<CT>, C: ContentProcessor<CT>, R: Wid
 
         canvas.transform.size = self.root.widget_info().size_info.correct_size(canvas.transform.size);
 
-        self.root.draw(&mut canvas, &self.event_state_frame());
+        self.root.draw(&mut canvas, Some(&self.event_state_frame()));
 
         if size != self.last_size.unwrap_or(size) {
             self.refresh_all = true;
@@ -469,7 +469,7 @@ impl Canvas {
     }
 
     #[inline(always)]
-    /// Create new child canvas
+    /// Create new child canvas (transform argument is offset)
     pub fn new_child(&self, transform: Transform) -> Self {
         return Self::new(
             transform.offset_by(self.transform.position),
@@ -477,6 +477,12 @@ impl Canvas {
             self.buffer_pointer,
             self.filler.clone(),
         );
+    }
+
+    #[inline(always)]
+    /// Create new child canvas with the same transform as the parent
+    pub fn new_copy_child(&self) -> Self {
+        return self.new_child(Transform::new(Position::zero(), self.transform.size));
     }
 
     #[inline(always)]
@@ -839,6 +845,11 @@ impl Size {
     pub fn zero() -> Self {
         Self::new(0, 0)
     }
+
+    #[inline(always)]
+    pub fn same(cols_rows: u16) -> Self {
+        Self::new(cols_rows, cols_rows)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -859,6 +870,11 @@ impl Position {
     #[inline(always)]
     pub fn zero() -> Self {
         Self::new(0, 0)
+    }
+
+    #[inline(always)]
+    pub fn same(col_row: i16) -> Self {
+        Self::new(col_row, col_row)
     }
 }
 
