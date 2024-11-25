@@ -6,11 +6,16 @@ use crossterm::{ QueueableCommand, terminal, cursor, event };
 use crate::preludes::backend_creation::*;
 
 /// Helper function for polling terminal events
+///
+/// This function accepts a closure for handling
+/// key presses and also passes in the mutable
+/// reference to the event state
 pub fn crossterm_poll_events(
     timeout: std::time::Duration,
     event_state: &mut crate::event::EventState,
     mut key_function: impl FnMut(
         crossterm::event::KeyEvent,
+        &mut crate::event::EventState,
     ) -> Result<(), io::Error>,
 ) -> Result<(), io::Error> {
     if crossterm::event::poll(timeout)? {
@@ -40,7 +45,7 @@ pub fn crossterm_poll_events(
 
                 event_state.mouse.position = Position::new(mouse_event.column as i16, mouse_event.row as i16);
             },
-            crossterm::event::Event::Key(key_event) => key_function(key_event)?,
+            crossterm::event::Event::Key(key_event) => key_function(key_event, event_state)?,
             crossterm::event::Event::FocusGained => event_state.terminal.focused = true,
             crossterm::event::Event::FocusLost => event_state.terminal.focused = false,
             crossterm::event::Event::Paste(paste) => event_state.terminal.paste = Some(std::rc::Rc::new(paste)),
