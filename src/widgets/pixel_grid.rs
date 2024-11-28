@@ -19,12 +19,10 @@ pub struct PixelGrid {
     pub single_char: char,
     /// Widget size information
     pub size_info: WidgetSizeInfo,
-    /// Camera position (display offset)
-    pub camera_position: Position,
-    /// Pixel scale (cols)
-    pub scale_cols: i16,
-    /// Pixel scale (rows)
-    pub scale_rows: i16,
+    /// Pixel position offset (display offset/camera position)
+    pub offset: Position,
+    /// Pixel size
+    pub pixel_size: Size,
     /// StyleGround to use for transparency when the filler is nothing
     pub transparent_style_ground: StyleGround,
     /// Pixels
@@ -44,9 +42,8 @@ impl PixelGrid {
                 min: None,
                 max: None,
             },
-            camera_position: Position::zero(),
-            scale_cols: 1,
-            scale_rows: 1,
+            offset: Position::zero(),
+            pixel_size: Size::same(1),
             transparent_style_ground: StyleGround::Transparent(StylePullLayer::Any),
             pixels: HashMap::new(),
             widget_data: WidgetData::new(),
@@ -85,25 +82,40 @@ impl PixelGrid {
     pub fn clear_all(&mut self) {
         self.pixels = HashMap::new(); // Re-assigning a new HashMap seems to be faster than '.clear()'
     }
+
+    #[inline(always)]
+    /// Assemble pixel content when drawing on a canvas
+    pub fn assemble_pixel_content(&self, top_pixel: Option<Color>, bottom_pixel: Option<Color>) -> Option<Content> {
+        let content: Option<Content>;
+
+        if top_pixel == bottom_pixel {
+            content = Some(match top_pixel {
+                Some(s) => Content::Styled(self.single_char, Style::new().fg(Some(s))),
+                None => Content::Styled(' ', Style::new().bg(self.transparent_style_ground)),
+            });
+        } else {
+            content = Some(match (top_pixel, bottom_pixel) {
+                (Some(top), Some(bottom)) => Content::Styled(self.dual_char_top, Style::new().fg(Some(top)).bg(Some(bottom))),
+                (Some(top), None) => Content::Styled(self.dual_char_top, Style::new().fg(Some(top)).bg(self.transparent_style_ground)),
+                (None, Some(bottom)) => Content::Styled(self.dual_char_bottom, Style::new().fg(Some(bottom)).bg(self.transparent_style_ground)),
+                _ => unreachable!(),
+            });
+        }
+
+        return content;
+    }
 }
 
 impl Widget for PixelGrid {
     fn draw(&mut self, canvas: &mut Canvas, _state_frame: Option<&EventStateFrame>) {
-        let scale_col: f64 = match self.scale_cols {
-            0 => 1.0,
-            _ => self.scale_cols as f64,
-        };
-
-        let scale_row: f64 = match self.scale_rows {
-            0 => 1.0,
-            _ => self.scale_rows as f64,
-        };
+        let scale_col: f64 = self.pixel_size.cols.max(1) as f64;
+        let scale_row: f64 = self.pixel_size.rows.max(1) as f64;
 
         for row in 0..canvas.transform.size.rows {
             for col in 0..canvas.transform.size.cols {
                 let draw_position = Position::new(col as i16, row as i16);
 
-                let mut top_position = Position::new(col as i16, (row as i16) << 1) + self.camera_position;
+                let mut top_position = Position::new(col as i16, (row as i16) << 1);
                 let mut bottom_position = top_position + Position::new(0, 1);
 
                 top_position = Position::new(
@@ -116,24 +128,13 @@ impl Widget for PixelGrid {
                     (bottom_position.row as f64 / scale_row).floor() as i16,
                 );
 
+                top_position = top_position + self.offset;
+                bottom_position = bottom_position + self.offset;
+
                 let top_pixel = self.get_pixel(top_position);
                 let bottom_pixel = self.get_pixel(bottom_position);
 
-                let content: Option<Content>;
-
-                if top_pixel == bottom_pixel {
-                    content = Some(match top_pixel {
-                        Some(s) => Content::Styled(self.single_char, Style::new().fg(Some(s))),
-                        None => Content::Styled(' ', Style::new().bg(self.transparent_style_ground)),
-                    });
-                } else {
-                    content = Some(match (top_pixel, bottom_pixel) {
-                        (Some(top), Some(bottom)) => Content::Styled(self.dual_char_top, Style::new().fg(Some(top)).bg(Some(bottom))),
-                        (Some(top), None) => Content::Styled(self.dual_char_top, Style::new().fg(Some(top)).bg(self.transparent_style_ground)),
-                        (None, Some(bottom)) => Content::Styled(self.dual_char_bottom, Style::new().fg(Some(bottom)).bg(self.transparent_style_ground)),
-                        _ => unreachable!(),
-                    });
-                }
+                let content = self.assemble_pixel_content(top_pixel, bottom_pixel);
 
                 canvas.set(draw_position, content);
             }
