@@ -19,8 +19,8 @@ pub struct PixelGrid {
     pub single_char: char,
     /// Widget size information
     pub size_info: WidgetSizeInfo,
-    /// Pixel position offset (display offset/camera position)
-    pub offset: Position,
+    /// Pixel position offset (offset all pixel positions)
+    pub pixel_offset: Position,
     /// Pixel size
     pub pixel_size: Size,
     /// StyleGround to use for transparency when the filler is nothing
@@ -42,7 +42,7 @@ impl PixelGrid {
                 min: None,
                 max: None,
             },
-            offset: Position::zero(),
+            pixel_offset: Position::zero(),
             pixel_size: Size::same(1),
             transparent_style_ground: StyleGround::Transparent(StylePullLayer::Any),
             pixels: HashMap::new(),
@@ -128,8 +128,8 @@ impl Widget for PixelGrid {
                     (bottom_position.row as f64 / scale_row).floor() as i16,
                 );
 
-                top_position = top_position + self.offset;
-                bottom_position = bottom_position + self.offset;
+                top_position = top_position - self.pixel_offset;
+                bottom_position = bottom_position - self.pixel_offset;
 
                 let top_pixel = self.get_pixel(top_position);
                 let bottom_pixel = self.get_pixel(bottom_position);
