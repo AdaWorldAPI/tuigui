@@ -850,6 +850,12 @@ impl Size {
     pub fn same(cols_rows: u16) -> Self {
         Self::new(cols_rows, cols_rows)
     }
+
+    #[inline(always)]
+    /// Get the total area of a size (cols * rows)
+    pub fn area(&self) -> u32 {
+        return (self.cols as u32) * (self.rows as u32);
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]

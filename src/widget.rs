@@ -69,6 +69,25 @@ pub struct WidgetInfo {
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
+/// Information on how a widget's size can be changed
+pub enum WidgetSizeInfoCanChange {
+    /// The widget size cannot grow or shrink
+    CannotChange,
+    /// The widget size can be bigger
+    CanGrow {
+        cols: bool,
+        rows: bool,
+    },
+    /// The widget size can be smaller
+    CanShrink {
+        cols: bool,
+        rows: bool,
+    },
+    /// The widget size is invalid to begin with
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
 /// Widget size information
 pub enum WidgetSizeInfo {
     Dynamic {
@@ -92,6 +111,52 @@ impl WidgetSizeInfo {
         match self {
             Self::Dynamic { max, .. } => max.unwrap_or(Size::new(u16::MAX, u16::MAX)),
             Self::Fixed(fixed) => *fixed,
+        }
+    }
+
+    /// Assuming the passed in size is for something such as the canvas
+    /// that the widget will be drawn to, this function will return
+    /// information on how that size can be potentially changed while
+    /// still being valid
+    pub fn can_change_size(&self, size: Size) -> Vec<WidgetSizeInfoCanChange> {
+        if self.correct_size(size) != size {
+            return vec![WidgetSizeInfoCanChange::Invalid];
+        }
+
+        match self {
+            Self::Dynamic { min, max } => {
+                let mut potentials: Vec<WidgetSizeInfoCanChange> = Vec::new();
+
+                let min_size = min.unwrap_or(Size::zero());
+                let max_size = max.unwrap_or(Size::same(u16::MAX));
+
+                if min_size.area() < size.area() {
+                    let cols: bool = min_size.cols < size.cols;
+                    let rows: bool = min_size.rows < size.rows;
+
+                    potentials.push(WidgetSizeInfoCanChange::CanShrink {
+                        cols,
+                        rows,
+                    });
+                }
+
+                if max_size.area() > size.area() {
+                    let cols: bool = max_size.cols > size.cols;
+                    let rows: bool = max_size.rows > size.rows;
+
+                    potentials.push(WidgetSizeInfoCanChange::CanGrow {
+                        cols,
+                        rows,
+                    });
+                }
+
+                if potentials.is_empty() {
+                    potentials.push(WidgetSizeInfoCanChange::CannotChange);
+                }
+
+                potentials
+            },
+            Self::Fixed(_) => vec![WidgetSizeInfoCanChange::CannotChange],
         }
     }
 

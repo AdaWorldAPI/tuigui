@@ -24,6 +24,7 @@ pub mod widget_creation {
         Widget,
         WidgetInfo,
         WidgetSizeInfo,
+        WidgetSizeInfoCanChange,
         Canvas,
         Transform,
         Size,

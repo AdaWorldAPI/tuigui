@@ -1,21 +1,18 @@
 utodo = [
     2,
     0,
-    0,
+    1,
 ]
 
 [pending]
-items = [
-    "Add options for how Layers widget will block events for some layers.",
-    "Better box container. (Better widget distribution.)",
-    "Better widgets.",
-]
+items = ["Add options for how Layers widget will block events for some layers."]
 
 [progress]
-items = []
+items = ["Better widgets."]
 
 [finished]
 items = [
+    "Better box container. (Better widget distribution.)",
     "Fix the PixelGrid widget. (Zoom and stuff.)",
     "Make it so that .draw() on widgets doesn't have to receive event states.",
     "Remove screen tearing.",
