@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tuigui frame path — A/B</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e6e6e6; --dim:#8a8f98; --a:#7a8699; --b:#4fb3ff; --ok:#46c07a; --bad:#ff6b6b; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:15px; margin:28px 0 8px; color:var(--dim); font-weight:600; }
+  .meta { color:var(--dim); } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:5px 8px; border-bottom:1px solid #222731; white-space:nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  th { color:var(--dim); font-weight:500; }
+  .bar { display:inline-block; height:8px; border-radius:2px; vertical-align:middle; }
+  select { background:#1a1e26; color:var(--fg); border:1px solid #2a303b; padding:4px 6px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>tuigui server frame path — upstream (A) vs patched (B)</h1>
+  <div class="meta" id="meta">Benchmark running on this container…</div>
+
+  <h2>Per frame: JPEG decode → stage → transmit (escape to terminal)</h2>
+  <label>Show <select id="metric">
+    <option value="p50_ns">p50 latency</option><option value="p95_ns">p95 latency</option>
+    <option value="p99_ns">p99 latency</option><option value="transmit_p50_ns">transmit p50</option>
+    <option value="alloc_bytes_per_frame">allocated bytes / frame</option>
+  </select></label>
+  <table id="ab"></table>
+
+  <h2>Studies</h2>
+  <table id="studies"></table>
+</main>
+<script>
+let data;
+const fmt = (k, v) => k.endsWith('_ns') ? (v / 1000).toFixed(0) + ' µs' : k.includes('bytes') ? (v / 1024).toFixed(0) + ' KiB' : v;
+function render() {
+  const k = document.getElementById('metric').value;
+  const rows = data.results.filter(r => r.path);
+  const max = Math.max(...rows.flatMap(r => [r.a_upstream[k], r.b_patched[k]]));
+  document.getElementById('ab').innerHTML =
+    '<tr><th>Path</th><th>Frame</th><th>A upstream</th><th>B patched</th><th>Δ</th><th></th><th>Bytes out</th><th>Identical</th></tr>' +
+    rows.map(r => {
+      const a = r.a_upstream[k], b = r.b_patched[k], d = (b / a - 1) * 100;
+      return `<tr><td>${r.path}</td><td>${r.width}×${r.height} ${r.content}</td><td>${fmt(k, a)}</td><td>${fmt(k, b)}</td>
+        <td class="${d < -3 ? 'ok' : d > 3 ? 'bad' : ''}">${d > 0 ? '+' : ''}${d.toFixed(1)}%</td>
+        <td style="text-align:left;width:180px"><span class="bar" style="width:${170 * a / max}px;background:var(--a)"></span><br>
+        <span class="bar" style="width:${170 * b / max}px;background:var(--b)"></span></td>
+        <td>${fmt('out_bytes', r.b_patched.out_bytes_per_frame)}</td>
+        <td class="${r.escape_bytes_identical ? 'ok' : 'bad'}">${r.escape_bytes_identical ? 'yes' : 'NO'}</td></tr>`;
+    }).join('');
+  document.getElementById('studies').innerHTML =
+    '<tr><th>Study</th><th>Frame</th><th>Result</th></tr>' +
+    data.results.filter(r => r.study).map(r => {
+      const frame = r.width ? `${r.width}×${r.height} ${r.content}` : `${(r.input_bytes / 1048576).toFixed(0)} MiB pty stream`;
+      const res = r.study === 'dirty_rect' ? `${(r.changed_fraction_p50 * 100).toFixed(1)}% of the frame changes; scan ${(r.scan_p50_ns / 1000).toFixed(0)} µs`
+        : r.mb_per_s ? `${r.mb_per_s} MB/s, ${r.allocs} allocations`
+        : `${(r.p50_ns / 1000).toFixed(0)} µs, ${(r.bytes / 1024).toFixed(0)} KiB`;
+      return `<tr><td>${r.study}</td><td>${frame}</td><td>${res}</td></tr>`;
+    }).join('');
+}
+async function load() {
+  const res = await fetch('/results.json');
+  if (res.status === 503) return setTimeout(load, 3000);
+  data = await res.json();
+  document.getElementById('meta').innerHTML = `${data.cpu} · ${data.threads} threads · ${data.rounds} rounds × 12 frames per side, interleaved · ` +
+    `escapes byte-identical: <b class="${data.all_escapes_identical ? 'ok' : 'bad'}">${data.all_escapes_identical ? 'all' : 'NO'}</b>`;
+  render();
+}
+document.getElementById('metric').onchange = render;
+load();
+</script>
+</body>
+</html>
