@@ -4,7 +4,7 @@ use super::*;
 /// placement paths hand the writer.
 #[test]
 fn a_placement_brackets_its_move_with_a_save_and_a_restore() {
-    let bytes = around_cursor(7, 11, b"\x1b_Gi=1;p\x1b\\");
+    let bytes = around_cursor(7, 11, &[b"\x1b_Gi=1;", b"p", ESCAPE_END]);
     let text = String::from_utf8(bytes).expect("escapes are text");
 
     assert!(text.starts_with("\x1b7"), "{text:?}");
@@ -17,7 +17,7 @@ fn a_placement_brackets_its_move_with_a_save_and_a_restore() {
 /// writer's bytes could land between the move and the picture it positions.
 #[test]
 fn the_move_and_the_picture_are_one_write() {
-    let bytes = around_cursor(3, 4, b"payload");
+    let bytes = around_cursor(3, 4, &[b"payload"]);
     let move_at = bytes
         .windows(2)
         .position(|pair| pair == b"\x1b[")
@@ -36,7 +36,7 @@ fn a_placement_with_no_cell_writes_no_brackets() {
     let placement = PlacementRequest::default();
     assert_eq!(placement.at, None);
     assert_eq!(
-        around_cursor(1, 1, b""),
+        around_cursor(1, 1, &[]),
         b"\x1b7\x1b[2;2H\x1b8".to_vec(),
         "the bracket is the whole of what an empty escape adds"
     );

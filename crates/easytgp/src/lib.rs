@@ -481,8 +481,9 @@ impl Controller {
         &self,
         image: image::ImageBuffer<impl AnyFormat, Vec<u8>>,
     ) -> Res<ImageRequest<Png>> {
-        // TODO: allocate with the correct capacity.
-        let mut bytes = vec![];
+        // Sized for the raw pixels, which a PNG of them does not exceed by more than its framing:
+        // grown from empty, the buffer was reallocated and copied a dozen times per frame.
+        let mut bytes = Vec::with_capacity(image.as_raw().len() + 1024);
         image.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)?;
         Ok(self.new_from_raw(Png, bytes, None))
     }
@@ -1260,22 +1261,33 @@ impl<F: Format + 'static> ImageRequest<F> {
             // against, so the image is anchored to text rather than to where the cursor
             // happened to be. Transmitting into one is allowed, and is the whole point
             // of this action here.
-            .cd_if(placement.virtual_placement, 'U', 1)
-            // TODO: I don't like clone here
-            .payload(self.data.clone());
+            .cd_if(placement.virtual_placement, 'U', 1);
 
         // The move goes out with the placement it positions, and the cursor is put back after:
         // the other writer on this terminal tracks the cursor itself and moves it only when it
         // believes it has moved, so a placement that left it moved makes that writer's next cells
         // land here.
+        //
+        // The payload is written straight from `self.data` into the one buffer that goes to the
+        // terminal: this is every frame of a stream, and the message never needs its own copy.
         match placement.at {
             Some((row, col)) => {
                 let aident = request.ident();
-                let diagnostic = Diagnostic::of(&request);
-                writer::send(around_cursor(row, col, &request.into_escape()));
+                let diagnostic = Diagnostic(
+                    Message {
+                        cds: request.cds.clone(),
+                        payload: None,
+                    },
+                    Some(self.data.len()),
+                );
+                writer::send(around_cursor(
+                    row,
+                    col,
+                    &[&request.escape_head(), &self.data, ESCAPE_END],
+                ));
                 ReplyFuture::new(aident, diagnostic)
             }
-            None => request.send_medium(inline),
+            None => request.payload(self.data.clone()).send_medium(inline),
         }
     }
 }
@@ -1858,10 +1870,14 @@ pub struct PlacementRequest {
 /// stopped, that writer's next run of cells lands there. One function so both placement paths — a
 /// frame carrying pixels and a placement that only moves — cannot bracket differently.
 #[cfg_attr(feature = "tracy", tracing::instrument(skip_all))]
-fn around_cursor(row: u16, col: u16, escape: &[u8]) -> Vec<u8> {
-    let mut bytes = b"\x1b7".to_vec();
+///
+/// The escape comes in parts and is written once, into a buffer sized for all of them: a frame's
+/// payload is megabytes, and assembling the escape first and bracketing it after copied it twice.
+fn around_cursor(row: u16, col: u16, escape: &[&[u8]]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(escape.iter().map(|part| part.len()).sum::<usize>() + 16);
+    bytes.extend_from_slice(b"\x1b7");
     bytes.extend_from_slice(crossterm::cursor::MoveTo(col, row).to_string().as_bytes());
-    bytes.extend_from_slice(escape);
+    escape.iter().for_each(|part| bytes.extend_from_slice(part));
     bytes.extend_from_slice(b"\x1b8");
     bytes
 }
@@ -1913,7 +1929,7 @@ impl PlacementRequest {
             Some((row, col)) => {
                 let aident = request.ident();
                 let diagnostic = Diagnostic::of(&request);
-                writer::send(around_cursor(row, col, &request.into_escape()));
+                writer::send(around_cursor(row, col, &[&request.into_escape()]));
                 ReplyFuture::new(aident, diagnostic)
             }
             None => request.send(),
@@ -1936,6 +1952,9 @@ impl PlacementRequest {
     //         .cd_if(self.fix_cursor.is_some(), "C", 1)
     // }
 }
+
+/// The string terminator every command ends with.
+const ESCAPE_END: &[u8] = b"\x1b\\";
 
 #[derive(Debug, Clone)]
 /// Kitty Application Programming Command.
@@ -2194,15 +2213,22 @@ impl Message {
     /// terminal: `\x1b_G<cds>;<payload>\x1b\\`.
     #[cfg_attr(feature = "tracy", tracing::instrument(skip_all))]
     fn into_escape(self) -> Vec<u8> {
+        // The payload is base64 (or a fragment of it), so it is already ASCII and goes on as
+        // bytes: neither validated as text nor formatted, which were two passes over megabytes.
+        let payload = self.payload.as_deref().unwrap_or_default();
+        [self.escape_head().as_slice(), payload, ESCAPE_END].concat()
+    }
+
+    /// The escape up to its payload: `\x1b_G<cds>;`.
+    #[cfg_attr(feature = "tracy", tracing::instrument(skip_all))]
+    fn escape_head(&self) -> Vec<u8> {
         let cds = self
             .cds
             .iter()
             .map(|cdv| cdv.format())
             .collect_vec()
             .join(",");
-        // The payload is base64 (or a fragment of it), so it is already ASCII.
-        let payload = String::from_utf8(self.payload.unwrap_or_default()).unwrap();
-        format!("\x1b_G{cds};{payload}\x1b\\").into_bytes()
+        format!("\x1b_G{cds};").into_bytes()
     }
 }
 
